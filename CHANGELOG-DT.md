@@ -318,6 +318,11 @@
 - The picture is 480 x 720 on a 480 x 800 panel, so about 5 mm at the top and
   at the bottom stays dark. That is by design, as on the F V2.
 
+## DipStick Lite text clipping regression check (contribution)
+
+- Add simulator coverage for text placed exactly at the right edge, where
+  clipping must return safely when no drawable area remains.
+
 ## DT-1.13 (4" NanoVNA-H4, experimental)
 
 - **The wrong-part check during calibration now holds on every band.** Until now

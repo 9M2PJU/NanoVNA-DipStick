@@ -202,7 +202,9 @@ DT_HOT static int l_text(int x, int y, int align, int size, pixel_t fg, pixel_t 
   if (align == 1) x -= w / 2; else if (align == 2) x -= w;
   if (w <= 0) return 0;
   if (x < 0) x = 0;
+  if (x >= L_W) return 0;
   if (x + w > L_W) w = L_W - x;
+  if (w <= 0 || w > SPI_BUFFER_SIZE) return 0;
   // 16 shades from the background to the text colour (kept for the last pair:
   // most text on a screen shares its colours)
   static pixel_t ramp[16], r_fg = 1, r_bg = 1;
