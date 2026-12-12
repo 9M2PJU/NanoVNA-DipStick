@@ -1024,6 +1024,18 @@ int main(int argc, char **argv) {
   expect_view(V_CAL_SETUP, 1); shot("nocal_to_setup");
   slot_used[1] = true;
 
+  printf("8d. BACK from the main menu opens Antenna Check on its band, swept as that band\n");
+  dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once();
+  dt_go(V_CAL_SETUP, 1); dt_select();                       // Calibrate VHF/UHF: sweeps 45-475 MHz
+  attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push(); attached = PART_ANTENNA;
+  expect_view(V_CAL_DONE, -1);
+  keyl("MENU"); long_push();
+  expect("after calibrating VHF/UHF, BACK opens 20m sweeping 20m", U.view == V_CHECK && dt_band == 5 && frequency0 == 13825000);
+  slot_used[1] = false; dt_open_band(19); expect_view(V_CAL_SETUP, 1);   // Airband without its calibration
+  keyl("MENU"); long_push();
+  expect("Airband sent to Calibrate, then BACK: Airband sweeping Airband", U.view == V_CHECK && dt_band == 19 && frequency0 == 108500000);
+  slot_used[1] = true;
+
   printf("8b. CB and 23cm presets\n");
   dt_go(V_GROUPS, 3); push(); for (int i = 0; i < 4; i++) jog(1);
   expect_view(V_BANDS, 4); push(); expect("CB opens with the HF ALL calibration", U.view == V_CHECK && dt_band == 23 && cal_frequency0 == 1500000);
