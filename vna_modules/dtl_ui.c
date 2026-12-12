@@ -1206,6 +1206,7 @@ static void l_about_screen(void) {
   l_fill(0, L_BAR_H, L_W, L_KEYS_Y - L_BAR_H, C_BG);
   l_text(8, 28, 0, 3, C_ACCENT, C_BG, "DipStick");
   l_text(8, 62, 0, 2, C_ACCENT, C_BG, "Lite");
+  l_text(64, 68, 0, 1, C_TEXT, C_BG, "Community built.");   // for everyone who tests, reports and sends code
   l_text(8, 88, 0, 1, C_TEXT, C_BG, "by Dude Tested   " DT_LITE_VERSION);
   l_lines(8, 110, 1, C_MUTED, 12, "Free and open source (GPL).\nBuilt on NanoVNA-D by DiSlord,\nfrom the original NanoVNA by edy555.");
   l_lines(8, 156, 1, C_MUTED, 12, "github.com/HamRadioDude/\nNanoVNA-DipStick");
