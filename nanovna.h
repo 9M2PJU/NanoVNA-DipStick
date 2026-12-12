@@ -1625,6 +1625,13 @@ extern uint8_t operation_requested;
  * misclinous
  */
 int plot_printf(char *str, int, const char *fmt, ...);
+#ifdef __DT_LITE__
+// Pass float bits as uint32_t to chvprintf on Cortex-M0 (avoids float->double->float libgcc helpers)
+static inline uint32_t vna_f32_bits(float x) { union { float f; uint32_t u; } u = {x}; return u.u; }
+#define ARG_F(x) vna_f32_bits(x)
+#else
+#define ARG_F(x) (x)
+#endif
 #define PULSE do { palClearPad(GPIOC, GPIOC_LED); palSetPad(GPIOC, GPIOC_LED);} while(0)
 
 #define ARRAY_COUNT(a)    (sizeof(a)/sizeof(*(a)))

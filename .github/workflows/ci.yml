@@ -84,6 +84,9 @@ jobs:
           ./storage_test
           ./storage_test_h4
 
+      - name: Host unit tests (DSP, printf, analyzer) and ARG_F check
+        run: tools/host_tests.sh
+
       - name: Build DipStick Lite (NanoVNA-H)
         run: |
           cp build/H4.bin H4.bin

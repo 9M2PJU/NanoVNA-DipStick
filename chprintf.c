@@ -27,9 +27,11 @@
  * @{
  */
 
+#ifndef CHPRINTF_HOST_TEST
 #include "hal.h"
 #include "nanovna.h"
 #include "chprintf.h"
+#endif
 #include <math.h>
 
 // Enable [flags], support:
@@ -67,12 +69,14 @@ typedef int32_t longval_t;
 static const uint32_t pow10[FLOAT_PRECISION+1] = {
     1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000
 };
+#ifndef __DT_LITE__
 // Prefixes for values bigger then 1000.0
 //                                 1  1e3, 1e6, 1e9, 1e12, 1e15, 1e18, 1e21, 1e24
 static const char bigPrefix[] = {' ', 'k', 'M', 'G',  'T',  'P',  'E',  'Z',  'Y', 0};
 // Prefixes for values less   then 1.0
 //                                 1e-3,    1e-6   , 1e-9, 1e-12, 1e-15, 1e-18, 1e-21, 1e-24
 static const char smallPrefix[] = { 'm', S_MICRO[0],  'n',   'p',   'f',   'a',   'z',   'y', 0};
+#endif
 
 #pragma pack(pop)
 
@@ -96,6 +100,7 @@ static char *long_to_string_with_divisor(char *p,
   return p;
 }
 
+#ifndef __DT_LITE__
 // default frequency prescision = 14
 // gg.mmm kkk hhh
 #define MAX_FREQ_PRESCISION 14
@@ -170,6 +175,7 @@ static char *ulong_freq(char *p, pfreq_t freq, int precision) {
   *p++ = s;
   return p;
 }
+#endif // !__DT_LITE__
 
 #if CHPRINTF_USE_FLOAT
 static char *ftoa(char *p, float num, int precision) {
@@ -190,6 +196,7 @@ static char *ftoa(char *p, float num, int precision) {
   return p;
 }
 
+#ifndef __DT_LITE__
 static char *ftoaS(char *p, float num, int16_t precision) {
   char prefix=0;
   const char *ptr;
@@ -224,6 +231,7 @@ static char *ftoaS(char *p, float num, int16_t precision) {
     *p++ = prefix;
   return p;
 }
+#endif // !__DT_LITE__
 #endif
 
 /**
@@ -399,16 +407,24 @@ int chvprintf(BaseSequentialStream *chp, const char *fmt, va_list ap) {
         *p++ = 'j';
       p = long_to_string_with_divisor(p, value.l, 10, 0);
       break;
+#ifndef __DT_LITE__
     case 'q':
       p=ulong_freq(p, va_arg(ap, pfreq_t), precision);
       break;
+#endif
 #if CHPRINTF_USE_FLOAT
+#ifndef __DT_LITE__
     case 'F':
+#endif
     case 'f':
+#ifdef __DT_LITE__
+      value.u = va_arg(ap, uint32_t);
+#else
       if (state & SHORT_FLOAT)
         value.u = va_arg(ap, uint32_t);
       else
         value.f = va_arg(ap, double);
+#endif
       if (value.f < 0) {
         state|=NEGATIVE;
         *p++ = '-';
@@ -427,9 +443,15 @@ int chvprintf(BaseSequentialStream *chp, const char *fmt, va_list ap) {
         break;
       }
       // Set default precision
+#ifdef __DT_LITE__
+      if (state&DEFAULT_PRESCISION)
+        precision = FLOAT_PRECISION;
+      p = ftoa(p, value.f, precision);
+#else
       if (state&DEFAULT_PRESCISION)
         precision = (c=='F') ? FLOAT_PREFIX_PRECISION : FLOAT_PRECISION;
       p = (c=='F') ? ftoaS(p, value.f, precision) : ftoa(p, value.f, precision);
+#endif
 #ifdef CHPRINTF_FORCE_TRAILING_ZEROS
       if (state & PAD_ZERO) { // remove zeros at end
         state^= PAD_ZERO;

@@ -794,7 +794,7 @@ VNA_SHELL_FUNCTION(cmd_data)
   array = sel < 2 ? measured[sel] : cal_data[sel-2];
 
   for (i = 0; i < sweep_points; i++)
-    shell_printf("%f %f" VNA_SHELL_NEWLINE_STR, array[i][0], array[i][1]);
+    shell_printf("%f %f" VNA_SHELL_NEWLINE_STR, ARG_F(array[i][0]), ARG_F(array[i][1]));
   return;
 usage:
   shell_printf("usage: data [array]" VNA_SHELL_NEWLINE_STR);
@@ -1492,8 +1492,8 @@ VNA_SHELL_FUNCTION(cmd_scan)
     } else {
       for (int i = 0; i < points; i++) {
         if (mask & SCAN_MASK_OUT_FREQ ) shell_printf(VNA_FREQ_FMT_STR " ", getFrequency(i));
-        if (mask & SCAN_MASK_OUT_DATA0) shell_printf("%f %f ", measured[0][i][0], measured[0][i][1]);
-        if (mask & SCAN_MASK_OUT_DATA1) shell_printf("%f %f ", measured[1][i][0], measured[1][i][1]);
+        if (mask & SCAN_MASK_OUT_DATA0) shell_printf("%f %f ", ARG_F(measured[0][i][0]), ARG_F(measured[0][i][1]));
+        if (mask & SCAN_MASK_OUT_DATA1) shell_printf("%f %f ", ARG_F(measured[1][i][0]), ARG_F(measured[1][i][1]));
         shell_printf(VNA_SHELL_NEWLINE_STR);
       }
     }
@@ -2252,7 +2252,7 @@ VNA_SHELL_FUNCTION(cmd_trace)
         const char *channel = get_trace_chname(t);
         float scale = get_trace_scale(t);
         float refpos = get_trace_refpos(t);
-        shell_printf("%d %s %s %f %f" VNA_SHELL_NEWLINE_STR, t, type, channel, scale, refpos);
+        shell_printf("%d %s %s %f %f" VNA_SHELL_NEWLINE_STR, t, type, channel, ARG_F(scale), ARG_F(refpos));
       }
     }
     return;
@@ -2338,13 +2338,13 @@ VNA_SHELL_FUNCTION(cmd_edelay)
     return;
   }
 usage:
-  shell_printf("%f" VNA_SHELL_NEWLINE_STR, current_props._electrical_delay[ch] * (1.0f / 1e-12f)); // return in picoseconds
+  shell_printf("%f" VNA_SHELL_NEWLINE_STR, ARG_F(current_props._electrical_delay[ch] * (1.0f / 1e-12f))); // return in picoseconds
 }
 
 VNA_SHELL_FUNCTION(cmd_s21offset)
 {
   if (argc != 1) {
-    shell_printf("%f" VNA_SHELL_NEWLINE_STR, s21_offset); // return in dB
+    shell_printf("%f" VNA_SHELL_NEWLINE_STR, ARG_F(s21_offset)); // return in dB
     return;
   }
   set_s21_offset(my_atof(argv[0]));     // input value in dB
