@@ -1,5 +1,5 @@
 01_menu 8437f05d4703bc61
-02_cal_setup 4c870492414605ea
+02_cal_setup 6830f72bf1b1d314
 03_cal_open ab178ff035c319be
 04_cal_redo_open c1a269d392a7259b
 05_cal_wrong_part c19fcb663873bd9d
@@ -43,3 +43,6 @@
 43_keypad_target 6d1ba9bf51b07d02
 44_keypad_target_error 3d1b768048a6d133
 45_keypad_tune 196ac0935f2ccecb
+46_adsb_cal_setup 5e6d5de81ee8c5e7
+47_adsb_check_1090 a7fe520f4fba9d8c
+48_cable_2ft c82b21ed64c9e6a7

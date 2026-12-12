@@ -46,10 +46,10 @@ const dt_band_t dt_bands[DT_BAND_COUNT] = {
   {156000000, 162025000, "Marine"},
   {462550000, 467725000, "GMRS/FRS"},
   { 26965000,  27405000, "CB"},
-#ifdef DT_V2
-  // ADS-B aircraft receivers, on the units that measure past 1 GHz (from chevybowtie's pull request #104).
+#if DT_BAND_COUNT > 24
+  // ADS-B aircraft receivers (from chevybowtie's pull request #104): the V2 family and DipStick Lite.
   // Edges are wider than the signal, so the sweep shows an antenna's dip. 978 sits in the LoRa / 33cm
-  // calibration range and 1090 in the 1 to 3 GHz one. New bands go at the end: saved results and the
+  // calibration range; 1090 in the 1 to 3 GHz one (V2 family) or the ADS-B one (Lite). New bands go at the end: saved results and the
   // power-on band are stored by index.
   { 968000000,  988000000, "ADS-B 978"},
   {1080000000, 1100000000, "ADS-B 1090"},
@@ -108,7 +108,7 @@ static const freq_t dt_mode_hz[3][DT_BAND_COUNT][DT_MODE_COUNT - 1] = {
     /* Marine*/ {        0,         0,         0,         0, 159012500UL },
     /* GMRS  */ {        0,         0,         0,         0, 465137500UL },
     /* CB    */ {        0,         0,  27385000UL,  27185000UL,         0 },
-#ifdef DT_V2
+#if DT_BAND_COUNT > 24
     /* ADS978*/ {        0, 978000000UL,         0,         0,         0 },
     /* ADS1090*/{        0,1090000000UL,         0,         0,         0 },
 #endif
@@ -138,7 +138,7 @@ static const freq_t dt_mode_hz[3][DT_BAND_COUNT][DT_MODE_COUNT - 1] = {
     /* Marine*/ {        0,         0,         0,         0, 159012500UL },
     /* GMRS  */ {        0,         0,         0,         0, 465137500UL },
     /* CB    */ {        0,         0,  27385000UL,  27185000UL,         0 },
-#ifdef DT_V2
+#if DT_BAND_COUNT > 24
     /* ADS978*/ {        0, 978000000UL,         0,         0,         0 },
     /* ADS1090*/{        0,1090000000UL,         0,         0,         0 },
 #endif
@@ -168,7 +168,7 @@ static const freq_t dt_mode_hz[3][DT_BAND_COUNT][DT_MODE_COUNT - 1] = {
     /* Marine*/ {        0,         0,         0,         0, 159012500UL },
     /* GMRS  */ {        0,         0,         0,         0, 465137500UL },
     /* CB    */ {        0,         0,  27385000UL,  27185000UL,         0 },
-#ifdef DT_V2
+#if DT_BAND_COUNT > 24
     /* ADS978*/ {        0, 978000000UL,         0,         0,         0 },
     /* ADS1090*/{        0,1090000000UL,         0,         0,         0 },
 #endif

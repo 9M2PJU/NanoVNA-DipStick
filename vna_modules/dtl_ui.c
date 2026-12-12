@@ -84,8 +84,9 @@ static const l_calrange_t l_cal_ranges[] = {
   {"HF ALL",       1500000,   31000000, 0},
   {"VHF/UHF",     45000000,  475000000, 1},
   {"LoRa/33cm",  800000000, 1000000000, 2},
+  {"ADS-B",      940000000, 1120000000, 3},   // 978 and 1090 (chevybowtie, pull request #104)
 };
-#define L_CAL_PRESETS 3
+#define L_CAL_PRESETS 4
 static const uint8_t l_cal_type[3] = {CAL_OPEN, CAL_SHORT, CAL_LOAD};
 static const char *const l_cal_part[3] = {"OPEN", "SHORT", "LOAD"};
 
@@ -625,13 +626,23 @@ static void l_save_coax(void) {
 static void l_cable_measure(void) {
   l_save_coax();
   l_busy();
-  int s = dt_cal_slot_for(3000000, 28000000);
-  if (s < 0) s = dt_cal_slot_for(50000000, 200000000);
+  int s = dt_cal_slot_for(3000000, 28000000), sb = dt_cal_slot_for(50000000, 200000000);
+  if (s < 0) { s = sb; sb = -1; }
   L.cab.flags = 0;
   if (s >= 0) {
     load_properties(s);
     dt_sweep_now(cal_frequency0, cal_frequency1, SWEEP_POINTS_MAX);
     dt_cable_analyze(&L.cab, cal_frequency0, cal_frequency1);
+    // Short cables (issue #113): the HF sweep turns the phase too little to read a
+    // few feet, so measure again on the VHF/UHF sweep and keep that if it is clean
+    if (sb >= 0 && (L.cab.flags & (DT_CABLE_VALID | DT_CABLE_ALIAS | DT_CABLE_LOADED)) == DT_CABLE_VALID &&
+        299792458.0f * 0.66f * L.cab.delay / 2 < 5.0f) {
+      dt_cable_t hf = L.cab;
+      load_properties(sb);
+      dt_sweep_now(cal_frequency0, cal_frequency1, SWEEP_POINTS_MAX);
+      dt_cable_analyze(&L.cab, cal_frequency0, cal_frequency1);
+      if ((L.cab.flags & (DT_CABLE_VALID | DT_CABLE_ALIAS)) != DT_CABLE_VALID) L.cab = hf;
+    }
   }
   L.cab_done = 1;
   if (dt_band >= 0) dt_select_band(dt_band);
@@ -718,7 +729,7 @@ static const char *l_menu_value(int i) {
 static const char *l_set_label(int i) { return l_menu[LM_GEN + i]; }
 static const char *l_set_value(int i) { return l_menu_value(LM_GEN + i); }
 static const char *l_cal_value(int i) {
-  static const char *const span[L_CAL_PRESETS] = {"1.5-31 MHz", "45-475 MHz", "800-1000"};
+  static const char *const span[L_CAL_PRESETS] = {"1.5-31 MHz", "45-475 MHz", "800-1000", "940-1120"};
   return span[i];
 }
 static const char *l_band_label(int i) { return dt_bands[i].name; }

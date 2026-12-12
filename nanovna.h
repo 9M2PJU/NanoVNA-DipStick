@@ -1029,8 +1029,8 @@ typedef struct {
   freq_t lo, hi;
   const char *name;
 } dt_band_t;
-#ifdef DT_V2
-#define DT_BAND_COUNT     26   // with ADS-B 978 and 1090 (units that measure past 1 GHz)
+#if defined(DT_V2) || defined(__DT_LITE__)
+#define DT_BAND_COUNT     26   // with ADS-B 978 and 1090 (the H4 gets them in DT-1.17)
 #else
 #define DT_BAND_COUNT     24
 #endif

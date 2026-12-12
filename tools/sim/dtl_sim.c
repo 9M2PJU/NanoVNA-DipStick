@@ -73,7 +73,7 @@ static int sim_serial, sim_console_resets;
 static void apply_VNA_mode(int idx, int op) { if (idx == VNA_MODE_CONNECTION && op == VNA_MODE_TOGGLE) { sim_serial ^= 1; sim_console_resets++; } }
 
 typedef struct { freq_t lo, hi; const char *name; } dt_band_t;
-#define DT_BAND_COUNT     24
+#define DT_BAND_COUNT     26
 #define DT_BAND_HF_FIRST    0
 #define DT_BAND_VU_FIRST   10
 #define DT_BAND_LORA_FIRST 16
@@ -945,6 +945,40 @@ int main(int argc, char **argv) {
 #endif
 #undef WAYOUT
     L.cx_step = 0; l_go(LV_MENU, 0);
+  }
+  printf("12. ADS-B 978 and 1090 (from chevybowtie's pull request #104)\n");
+  {
+    expect("26 bands, ADS-B 978 and 1090 last", DT_BAND_COUNT == 26 && !strcmp(dt_bands[24].name, "ADS-B 978") && !strcmp(dt_bands[25].name, "ADS-B 1090"));
+    slot_used[3] = false; attached = PART_ANTENNA;
+    l_go(LV_MENU, 0); L.sel = LM_CAL; push(); jog(1); jog(1); jog(1);
+    expect("ADS-B is the fourth range", L.view == LV_CAL_SETUP && L.sel == 3); screen("adsb_cal_setup");
+    push(); expect("ADS-B cal sweeps 940-1120 MHz", frequency0 == 940000000U && frequency1 == 1120000000U);
+    attached = PART_OPEN; keyl("MEASURE"); attached = PART_SHORT; keyl("MEASURE"); attached = PART_LOAD; keyl("MEASURE");
+    expect("saved to slot 3", L.view == LV_CAL_DONE && !L.cal_bad && slot_used[3]);
+    attached = PART_ANTENNA; l_open_band(25); l_go(LV_CHECK, 0); loop_once(); loop_once();
+    expect("1090: calibrated, target 1090", dt_band == 25 && dt_band_cal_slot(25) == 3 && dt_target_freq == 1090000000U);
+    screen("adsb_check_1090");
+    expect("978 has a calibration too", dt_band_cal_slot(24) >= 0);
+  }
+  printf("13. Cable Check on a short cable (issue #113)\n");
+  {
+    for (int r = 0; r < 2; r++) if (!slot_used[r]) {           // HF and VHF/UHF calibrated
+      l_go(LV_MENU, 0); L.sel = LM_CAL; push(); for (int i = 0; i < r; i++) jog(1); push();
+      attached = PART_OPEN; keyl("MEASURE"); attached = PART_SHORT; keyl("MEASURE"); attached = PART_LOAD; keyl("MEASURE");
+    }
+    expect("HF and VHF/UHF are calibrated", dt_cal_slot_for(3000000, 28000000) >= 0 && dt_cal_slot_for(50000000, 200000000) >= 0);
+    l_go(LV_MENU, 0); L.sel = LM_CABLE; push();
+    attached = PART_CABLE; cab_len = 0.61; cab_vf = 0.66; cab_k = 0.173; cab_end = 1;
+    keyl("MEASURE");
+    float len = 299792458.0f * 0.66f * L.cab.delay / 2;
+    printf("   2 ft cable reads %.2f m on %u-%u MHz\n", len, (unsigned)(L.cab.f_lo / 1000000), (unsigned)(L.cab.f_hi / 1000000));
+    expect("a 2 ft cable is measured on the VHF/UHF sweep", (L.cab.flags & DT_CABLE_VALID) && L.cab.f_lo >= 45000000);
+    expect("and reads within 5 cm", len > 0.56f && len < 0.66f); screen("cable_2ft");
+    cab_len = 12.0; keyl("MEASURE"); len = 299792458.0f * 0.66f * L.cab.delay / 2;
+    expect("a 12 m cable still reads on HF", (L.cab.flags & DT_CABLE_VALID) && !(L.cab.flags & DT_CABLE_ALIAS) && L.cab.f_lo < 45000000 && len > 11.7f && len < 12.3f);
+    cab_len = 4.0; keyl("MEASURE"); len = 299792458.0f * 0.66f * L.cab.delay / 2;
+    expect("a 4 m cable reads right whichever sweep is kept", (L.cab.flags & DT_CABLE_VALID) && !(L.cab.flags & DT_CABLE_ALIAS) && len > 3.9f && len < 4.1f);
+    attached = PART_ANTENNA; l_go(LV_MENU, 0);
   }
   fails += golden_finish(argc, argv);
   printf("\n%s: %d failure(s)\n", fails ? "FAILED" : "ALL PASSED", fails);
