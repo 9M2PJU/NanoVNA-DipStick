@@ -745,6 +745,25 @@ int main(int argc, char **argv) {
   keyl("BACK");
   dt_go(V_CAL_SETUP, 1); dt_select(); attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
   expect("slot 1 saved", slot_used[1]);
+  printf("3b2. The same part twice, then IGNORE: no calibration may be saved from it\n");
+  { properties_t keep = slots[1]; bool used = slot_used[1];
+    slot_used[1] = false;
+    dt_go(V_CAL_SETUP, 1); dt_select();
+    attached = PART_OPEN; push(); attached = PART_OPEN; push(); expect("OPEN again on the SHORT step is caught", U.cal_warn == 1);
+    keyl("IGNORE"); expect("IGNORE goes on to the LOAD step", U.cal_step == 2 && !U.cal_warn);
+    attached = PART_LOAD; push();
+    expect("the LOAD step refuses it: OPEN and SHORT read alike", U.view == V_CAL_STEP && U.cal_warn == 5);
+    expect("nothing saved", !slot_used[1]);
+    dt_build_model();
+    int ignore_key = 0;
+    for (int i = 0; i < 5 && M.keys[i]; i++) if (!strcmp(M.keys[i], "IGNORE")) ignore_key = 1;
+    expect("no IGNORE on that warning", !ignore_key);
+    push(); expect("the jog push starts again from the OPEN step", U.cal_step == 0 && !U.cal_warn);
+    attached = PART_OPEN; push(); attached = PART_OPEN; push(); keyl("IGNORE"); attached = PART_LOAD; push();
+    keyl("REDO OPEN"); expect("so does REDO OPEN", U.cal_step == 0 && !U.cal_warn);
+    attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
+    expect("then a correct calibration saves", U.view == V_CAL_DONE && slot_used[1]);
+    slots[1] = keep; slot_used[1] = used; }
 
   printf("3c. The wrong-part check against readings recorded from a real H4, all three ranges\n");
   real_h4 = 1;
