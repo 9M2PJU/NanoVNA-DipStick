@@ -90,8 +90,9 @@ in the [README](README.md#128-kb-units).
 Several owners have, with `dfu-util` instead of STM32CubeProgrammer
 ([issue #89](../../issues/89)). These units report 64 KB but are written and
 run beyond it: the firmware they ship with is already larger than 64 KB.
-Make a backup first (the README's install steps show how), then install with
-`dfu-util`. Reported working on hardware 3.6_MS and on a unit sold as V3.7.
+Make a backup first, then install with `dfu-util`. The
+[step-by-step guide](INSTALL-Lite.md) walks through it, including getting
+dfu-util on Windows. Reported working on hardware 3.6_MS and on a unit sold as V3.7.
 If yours loses its calibrations at power-off afterwards, please say so on the
 issue.
 
