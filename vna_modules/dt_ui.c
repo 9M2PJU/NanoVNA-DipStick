@@ -1115,6 +1115,31 @@ static uint8_t dt_cal_check(uint8_t step) {
   return 0;
 }
 
+#ifndef DT_V2
+// Where "This band only" saves; the preset ranges keep slots 0 to DT_CAL_PRESETS - 1. It used to
+// be DT_CAL_PRESETS + (band & 3), so 40m, 2m, 23cm and Airband shared one slot, and the first
+// band calibration usually replaced the stock calibration the import had just put there.
+// Now: the same range calibrated again goes back into its own slot; otherwise a free slot, then
+// a starter, then a band calibration made here; one brought in (imported or from the card) is
+// replaced only when nothing else is left.
+static int dt_band_only_slot(void) {
+  int free_id = -1, starter = -1, own = -1;
+  for (int id = DT_CAL_PRESETS; id < SAVEAREA_MAX; id++) {
+    const properties_t *p = get_properties(id);
+    if (!p || !(p->_cal_status & CALSTAT_APPLY)) { if (free_id < 0) free_id = id; continue; }
+    if (p->_cal_frequency0 == cal_frequency0 && p->_cal_frequency1 == cal_frequency1) return id;
+    if (p->_reserved == DT_CAL_STARTER) { if (starter < 0) starter = id; }
+    else if (p->_reserved != DT_CAL_IMPORTED && p->_reserved != DT_CAL_FROM_SD) {
+      if (own < 0 || id == DT_CAL_PRESETS + (dt_band & 3)) own = id;
+    }
+  }
+  if (free_id >= 0) return free_id;
+  if (starter >= 0) return starter;
+  if (own >= 0) return own;
+  return DT_CAL_PRESETS + (dt_band & 3);
+}
+#endif
+
 static void dt_cal_advance(void) {
   U.cal_warn = 0;
   U.cal_done |= 1 << U.cal_step;
@@ -1125,7 +1150,7 @@ static void dt_cal_advance(void) {
 #ifdef DT_V2
   int slot = U.cal_range < DT_CAL_PRESETS ? dt_cal_ranges[U.cal_range].slot : DT_CAL_BAND_SLOT;
 #else
-  int slot = U.cal_range < DT_CAL_PRESETS ? dt_cal_ranges[U.cal_range].slot : 3 + (dt_band & 3);
+  int slot = U.cal_range < DT_CAL_PRESETS ? dt_cal_ranges[U.cal_range].slot : dt_band_only_slot();
 #endif
   current_props._reserved = 0;               // a new calibration is never "imported"
   U.cal_save_bad = caldata_save(slot) != 0 || !caldata_verify(slot);

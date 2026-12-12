@@ -1077,7 +1077,7 @@ int main(int argc, char **argv) {
   expect_view(V_BANDS, 5); push(); expect("23cm has no preset cal: goes to This band only", U.view == V_CAL_SETUP && U.sel == 3);
   push(); expect("23cm cal sweeps 1210-1330 MHz", frequency0 == 1210000000U && frequency1 == 1330000000U);
   attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
-  expect("23cm calibrated into a band slot", U.view == V_CAL_DONE && slot_used[3 + (15 & 3)]);
+  expect("23cm calibrated into a band slot", U.view == V_CAL_DONE && dt_band_cal_slot(15) >= 3);
   attached = PART_ANTENNA; push(); expect("then Antenna Check on 23cm", U.view == V_CHECK && dt_band == 15);
   shot("check_23cm");
 
@@ -1647,6 +1647,29 @@ int main(int argc, char **argv) {
     expect("one tap: nothing deleted yet", dt_saved_count() == n0);
     expect("...and the key now asks \"CONFIRM\"", M.keys[1] && !strcmp(M.keys[1], "CONFIRM"));
     keyl("CONFIRM"); expect("a second tap deletes one", dt_saved_count() == n0 - 1); }
+  printf("20. This band only keeps the other calibrations\n");
+  { properties_t keep[SAVEAREA_MAX]; bool used[SAVEAREA_MAX];
+    memcpy(keep, slots, sizeof keep); memcpy(used, slot_used, sizeof used);
+    for (int i = 3; i < SAVEAREA_MAX; i++) slot_used[i] = false;
+    slots[6] = slots[0]; slots[6]._reserved = DT_CAL_IMPORTED;                 // what the stock import leaves
+    slots[6]._cal_frequency0 = 50000; slots[6]._cal_frequency1 = 900000000; slot_used[6] = true;
+    #define BAND_ONLY(b) (dt_select_band(b), dt_band = (b), dt_go(V_CAL_SETUP, 0), dt_build_model(), \
+                          dt_go(V_CAL_SETUP, M.n_items - 1), dt_select(), attached = PART_OPEN, push(), \
+                          attached = PART_SHORT, push(), attached = PART_LOAD, push())
+    #define OWN_SLOTS(b) ({ freq_t lo_, hi_; dt_view_range(b, &lo_, &hi_); int n_ = 0; \
+                          for (int i_ = 0; i_ < SAVEAREA_MAX; i_++) n_ += slot_used[i_] && slots[i_]._cal_frequency0 == lo_ && slots[i_]._cal_frequency1 == hi_; n_; })
+    BAND_ONLY(3);                                                              // 40m: was slot 3 + (3 & 3) = 6
+    expect("40m band calibration saved", U.view == V_CAL_DONE && OWN_SLOTS(3) == 1);
+    expect("the imported calibration is still there", slot_used[6] && slots[6]._reserved == DT_CAL_IMPORTED && slots[6]._cal_frequency1 == 900000000);
+    BAND_ONLY(11);                                                             // 2m: was slot 3 + (11 & 3) = 6 too
+    expect("2m band calibration saved", OWN_SLOTS(11) == 1);
+    expect("40m's is still there", OWN_SLOTS(3) == 1);
+    expect("and so is the imported one", slot_used[6] && slots[6]._reserved == DT_CAL_IMPORTED);
+    BAND_ONLY(3);
+    expect("calibrating 40m again replaces its own copy (one 40m slot)", OWN_SLOTS(3) == 1 && OWN_SLOTS(11) == 1);
+    #undef BAND_ONLY
+    #undef OWN_SLOTS
+    memcpy(slots, keep, sizeof keep); memcpy(slot_used, used, sizeof used); attached = PART_ANTENNA; }
   fails += golden_finish(argc, argv);
   printf("\n%s: %d failure(s)\n", fails ? "FAILED" : "ALL PASSED", fails);
   return fails != 0;
