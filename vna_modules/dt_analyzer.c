@@ -663,6 +663,14 @@ int dt_import_old_cal(void) {
     for (int id = SAVEAREA_MAX - 1; id >= 0 && dst < 0; id--) if (!get_properties(id)) dst = id;
     if (dst < 0) break;
     memcpy(&current_props, src, hdr);
+    // Not the stock firmware's settings that came with it: DipStick has no way to show or
+    // clear them, and they would apply to every sweep with this calibration (and to the
+    // starters saved after it). Back to what load_default_properties() sets.
+    current_props._electrical_delay[0] = current_props._electrical_delay[1] = 0.0f;
+    current_props._var_delay = 0.0f;
+    current_props._s21_offset = 0.0f;
+    current_props._portz = 50.0f;
+    current_props._mode &= ~DOMAIN_MODE;                       // frequency domain, not TDR
     int n_new = n_old <= SWEEP_POINTS_MAX ? n_old : SWEEP_POINTS_MAX;
     const float *oc = (const float *)(src + hdr);              // [CAL_TYPE_COUNT][DT_OLD_POINTS][2]
     for (int k = 0; k < CAL_TYPE_COUNT; k++)

@@ -52,8 +52,9 @@ static void expect(const char *what, int ok) { printf("  %s %s\n", ok ? "ok  " :
 static freq_t stock_f0(int j) { return 1000000U * (j + 1); }
 static freq_t stock_f1(int j) { return 30000000U * (j + 1); }
 
-// Write a valid stock record into stock slot j: header, 401-point error terms, checksum
-static void write_stock_slot(int j) {
+// Write a valid stock record into stock slot j: header, 401-point error terms, checksum.
+// With stale set, the header also carries settings left on in the stock firmware.
+static void write_stock_slot_ex(int j, int stale) {
   uint8_t *dst = (uint8_t *)(uintptr_t)(STOCK_BASE + j * STOCK_SIZE);
   properties_t h;
   memset(&h, 0, sizeof h);
@@ -63,6 +64,10 @@ static void write_stock_slot(int j) {
   h._sweep_points = h._cal_sweep_points = STOCK_POINTS;
   h._cal_status = CALSTAT_LOAD | CALSTAT_ISOLN | CALSTAT_ES | CALSTAT_ER | CALSTAT_ET | CALSTAT_APPLY;
   h._portz = 50.0f;
+  if (stale) {                       // port extension, an S21 offset, 75 ohm port and TDR left on
+    h._electrical_delay[0] = 1e-9f; h._electrical_delay[1] = 2e-9f; h._var_delay = 1e-10f;
+    h._s21_offset = 3.0f; h._portz = 75.0f; h._mode = DOMAIN_TIME | TD_FUNC_LOWPASS_STEP;
+  }
   memcpy(dst, &h, HDR);
   float *d = (float *)(dst + HDR);
   for (int k = 0; k < CAL_TYPE_COUNT; k++)
@@ -73,6 +78,7 @@ static void write_stock_slot(int j) {
   uint32_t sum = dt_old_checksum((const uint32_t *)dst, STOCK_LEN);
   memcpy(dst + STOCK_LEN, &sum, 4);
 }
+static void write_stock_slot(int j) { write_stock_slot_ex(j, 0); }
 
 // The DipStick slot holding stock slot j's calibration, or -1
 static int imported_slot(int j) {
@@ -131,6 +137,20 @@ int main(void) {
   const properties_t *p = id >= 0 ? get_properties(id) : NULL;
   expect("resampled to this build's points", p && p->_cal_sweep_points == SWEEP_POINTS_MAX);
   expect("ER carried over", p && p->_cal_data[CAL_SHORT][SWEEP_POINTS_MAX / 2][0] == 0.1f * 4 + 0.01f * 2);
+
+  printf("5. Settings left on in the stock firmware do not come with the calibration\n");
+  fresh_flash();
+  write_stock_slot_ex(2, 1);
+  dt_import_old_cal();
+  id = imported_slot(2);
+  p = id >= 0 ? get_properties(id) : NULL;
+  expect("imported", p != NULL);
+  expect("no electrical delay (it rotates every R + jX, Smith and cable reading)",
+         p && p->_electrical_delay[0] == 0.0f && p->_electrical_delay[1] == 0.0f && p->_var_delay == 0.0f);
+  expect("no S21 offset", p && p->_s21_offset == 0.0f);
+  expect("port impedance back to 50 ohm", p && p->_portz == 50.0f);
+  expect("time domain off (every SWR would come from TDR data)", p && (p->_mode & DOMAIN_MODE) == DOMAIN_FREQ);
+  expect("the error terms themselves are kept", p && p->_cal_data[CAL_SHORT][0][0] == 0.1f * 3 + 0.01f * 2);
 
   printf("\n%s: %d failure(s)\n", fails ? "FAILED" : "ALL PASSED", fails);
   return fails != 0;
