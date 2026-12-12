@@ -118,6 +118,18 @@
   load, HF Overview and its CHECK key, the number pad, Touch cal and the Smith
   chart. Not run on a unit in this version: Cable Check and Coax Test.
 
+## DipStick for the original NanoVNA-F, V0.1 (experimental, not yet run on a unit)
+- A first DipStick build for the original NanoVNA-F (BH5HNU / Deepelec, hardware 2.3 and
+  3.1): the same screens as the F V2 build, 50 kHz to 1.3 GHz.
+- The hardware check file ran on three owners' units first (issue #52): clock, processor,
+  screen, keys, pressure touch and both signal chips all answered.
+- The measuring code uses the maker's published Si5351 and codec drivers (flyoob/NanoVNA-F,
+  GPL v3, by BH5HNU) and follows the stock sweep step for step. It has run against a test
+  signal on a PC, not on a unit.
+- Known gaps: the battery gauge may read wrong, no USB link to PC programs, hardware 2.2 and
+  3.2 untried.
+- The F V2 and F V3 files build byte for byte as before.
+
 ## DipStick for the NanoVNA-F V2, V0.17 (experimental)
 - **New: ADS-B 978 and ADS-B 1090 in Antenna Check**, under Other services
   (from chevybowtie's pull request #104). The F V2 needs no new calibration

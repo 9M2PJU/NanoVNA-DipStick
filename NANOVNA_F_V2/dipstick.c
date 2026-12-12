@@ -37,7 +37,11 @@ typedef uint32_t systime_t;
 #define LCD_HEIGHT 320
 #define SPI_BUFFER_SIZE (480 * 16)          // drawing band: 16 rows of real pixels
 #define FREQUENCY_MIN 50000U
+#ifdef DT_F1
+#define FREQUENCY_MAX 1300000000U   // original NanoVNA-F: Si5351 harmonics
+#else
 #define FREQUENCY_MAX 3000000000U
+#endif
 #define INFINITY_F INFINITY
 #define vna_isinff(x) isinf(x)
 #define vna_sqrtf(x) sqrtf(x)
@@ -225,7 +229,10 @@ static void chThdSleepMilliseconds(int ms) {
 //------------------------------------------------------------------------------
 // Sweep and calibration
 //------------------------------------------------------------------------------
-#ifdef DT_FV2_REVC                          // half the sample rate
+#ifdef DT_F1                                // original NanoVNA-F: codec frames at 48 kHz, whole milliseconds
+#define NSAMP_SWEEP 96u                     // 2 ms a reading
+#define NSAMP_CAL   384u                    // 8 ms a reading while calibrating
+#elif defined(DT_FV2_REVC)                  // half the sample rate
 #define NSAMP_SWEEP 450u                    // 0.6 ms a reading
 #define NSAMP_CAL   1500u                   // 2 ms a reading while calibrating
 #else
@@ -625,6 +632,21 @@ int main(void) {
   if (!(rf & RF_SI5351_FOUND)) text(LCD_W / 2, 492, &dt_font_body, C_BAD, C_BG, 1, "Signal source does not answer");
   delay_ms(3000);
 #endif
+#ifdef DT_F1                                // never run on a real unit: say so, for reports
+  text(LCD_W / 2, 440, &dt_font_body, C_MUTED, C_BG, 1, "Experimental build for the original NanoVNA-F");
+  { // signal levels at 10 MHz, for reports: both should be well above the noise with nothing connected
+    rf_meas_t m; char b[48], *p = b;
+    rf_set_freq(10000000u);
+    rf_measure(&m, 480);
+    memcpy(p, "Signal check: ref ", 18); p += 18;
+    p = fmt_int(p, (int32_t)rf_level_db(&m.ref, 480));
+    memcpy(p, " dB, port ", 10); p += 10;
+    p = fmt_int(p, (int32_t)rf_level_db(&m.dut, 480));
+    memcpy(p, " dB", 4);
+    text(LCD_W / 2, 466, &dt_font_body, m.ok ? C_TEXT : C_BAD, C_BG, 1, m.ok ? b : "Signal check: no samples");
+  }
+  delay_ms(4000);
+#endif
 #ifdef DT_FV2_REVC
   if (!(rf & RF_SI5351_FOUND)) {            // carry on: the screens can still be tried
     text(LCD_W / 2, 440, &dt_font_body, C_BAD, C_BG, 1, "Signal source does not answer");
@@ -639,7 +661,7 @@ int main(void) {
   }
   if (!config.touch_ok) ui_touch_cal_exec();
 
-#ifndef DT_FV3                              // how the V3's drive chip is wired has not been checked
+#if !defined(DT_FV3) && !defined(DT_F1)     // how the V3's and the original F's drive chips are wired has not been checked
   callsign_read(drive_sector, (uint8_t *)spi_buffer);
 #endif
   dt_ui_start();

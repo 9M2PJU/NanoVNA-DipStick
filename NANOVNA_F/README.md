@@ -1,34 +1,57 @@
-# DipStick for the original NanoVNA-F (hardware check)
+# DipStick for the original NanoVNA-F (experimental)
 
-This folder is the start of a DipStick build for the original NanoVNA-F (the 4.3 inch unit by
-BH5HNU / Deepelec, hardware 2.2, 2.3, 3.1 and the DeepVNA 101). It is **not** the NanoVNA-F V2.
+This folder is a DipStick build for the original NanoVNA-F: the 4.3 inch unit by BH5HNU / Deepelec,
+hardware 2.3 and 3.1. It is **not** for the NanoVNA-F V2 or V3, which have their own files.
 
-**It has never run on a real unit.** Nobody on the project owns one. Follow
+**The measuring build has never run on a real unit.** Nobody on the project owns one. The hardware
+check file has run on three owners' units (hardware 2.3 and 3.1). Follow
 [issue #52](https://github.com/HamRadioDude/NanoVNA-DipStick/issues/52) if you can help test.
 
-## What the check file does
+## The two files
 
-`make` builds `build/NanoVNA-F_DipStick-check-1.bin`. It starts, draws one screen and reports what
-it finds: the clock crystal, the processor, the screen's ID, whether the two signal chips answer,
-the keys, the touch screen and the battery pin. A coloured square in each corner shows the
-picture's size and which way up it is.
+| File | What it is |
+|---|---|
+| `NanoVNA-F_DipStick-V0.1.bin` (`make dipstick`) | DipStick itself: the same screens as the F V2 build, 50 kHz to 1.3 GHz. Experimental. |
+| `NanoVNA-F_DipStick-check-1.bin` (`make`) | The hardware check: starts, draws one screen, reports what it finds. Does not measure, writes nothing. |
 
-- It does **not** measure. There is no antenna check in it.
-- It never writes to the unit's flash or to its update drive. The bootloader is not touched.
-- The screen is left as the unit's own bootloader set it up.
+## What is known, and what is not
+
+Confirmed by the check file on real units: the clock crystal, the processor (STM32F103VE, 512 KB),
+the screen (ID `00 80 00`, left as the bootloader set it up), the three keys, the pressure touch
+screen, and that the signal source and the receiver chip answer.
+
+Not yet confirmed on a unit: the readings. The measuring code follows the maker's published
+firmware step for step, but it has only run against a test signal on a PC.
+
+- The battery gauge may read wrong. The check file read a very low voltage on the pin the public
+  source names.
+- Hardware 2.2 and 3.2 (DeepVNA 101) have not been tried at all.
+- No USB link to PC programs, and no call sign from the update drive.
+- The backlight stays as the bootloader leaves it.
+
+At start-up the build shows a "Signal check" line with two levels in dB. Please include it in
+reports: it tells us whether the two receiver channels are alive.
 
 ## Trying it, and going back
 
 1. First make sure you can put the stock firmware back: do one stock update and see the unit come
-   back. Do not try the check file before that.
-2. Rename the check file to `update.bin`.
+   back. Do not try this before that.
+2. Rename the file to `update.bin`.
 3. Hold the middle key while switching on. The unit shows up as a drive.
 4. Copy `update.bin` to the drive, then switch off and on.
 5. To go back: the same steps with the stock `update.bin` and `update.all`.
 
-## Where the wiring comes from
+DipStick keeps its settings and calibrations at `0x0803C000`, a part of the flash the stock
+firmware does not use (it keeps its own at `0x08078000`). The bootloader is never written.
 
-From the maker's public source, <https://github.com/flyoob/NanoVNA-F> (GPL v3, by BH5HNU), and from
-the stock firmware files. The processor is an STM32F103VE with a 12.288 MHz crystal. The signal
-chips are a Si5351 and a TLV320AIC3204, the same pair as the NanoVNA-H4. The shared code is in
-`../NANOVNA_F_V2/hw.c` under `DT_F1`.
+## Where the code comes from
+
+- `si5351_f.c`, `si5351_f.h` and `aic3204_f.c` are the maker's own drivers, from
+  <https://github.com/flyoob/NanoVNA-F> (GPL v3, by BH5HNU, built on edy555's NanoVNA). Only their
+  include lines were changed. Thank you to BH5HNU for publishing the source: this port would not
+  exist without it.
+- `rf_f1.c` is new: the chip bus, the sample stream from the codec, and one reading computed the
+  maker's way.
+- Everything else is shared with the F V2 port (`../NANOVNA_F_V2`), under `DT_F1`: the stock clock
+  plan (12.288 MHz x 6), the buzzer pin held low, and a 1 to 1.3 GHz calibration range in place of
+  the F V2's 1 to 3 GHz.

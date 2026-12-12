@@ -84,6 +84,10 @@ enum { A_SMITH, A_RX, A_COAXT, A_COUNT };   // the SWR Chart is on the main menu
 #undef DT_FV2_VERSION
 #define DT_FV2_VERSION "V0.2"
 #define DT_FV2_NAME "NanoVNA-F V3 port "
+#elif defined(DT_F1)              // original NanoVNA-F: its own version number (the same number is in NANOVNA_F/Makefile)
+#undef DT_FV2_VERSION
+#define DT_FV2_VERSION "V0.1"
+#define DT_FV2_NAME "NanoVNA-F port "
 #elif defined(DT_FV2_REVC)
 #define DT_FV2_NAME "NanoVNA-F V2 Rev.C "
 #else
@@ -141,7 +145,11 @@ static const dt_calrange_t dt_cal_ranges[] = {
   {"VHF/UHF",   "45\x83" "475 MHz",   45000000,  475000000, 1},
   {"LoRa/33cm", "800\x83" "1000 MHz", 800000000, 1000000000, 2},
 #ifdef DT_V2
+#ifdef DT_F1
+  {"1-1.3 GHz", "1\x83" "1.3 GHz",     1000000000U, 1300000000U, 3},   // original NanoVNA-F: 23cm and ADS-B 1090
+#else
   {"1-3 GHz",   "1\x83" "3 GHz",       1000000000U, 3000000000U, 3},   // 23cm, ADS-B, 2.4 GHz
+#endif
 };
 #define DT_CAL_PRESETS 4
 #define DT_CAL_BAND_SLOT (SAVEAREA_MAX - 1)   // "This band only" (5 slots on the SAA-2N)
@@ -619,7 +627,11 @@ static void dt_build_model(void) {
     for (int i = 0; i < DT_CAL_PRESETS; i++) M.items[i].value = dt_cal_ranges[i].span;
     M.items[0].label = "HF all bands"; M.items[1].label = "VHF / UHF"; M.items[2].label = "LoRa / 33cm";
 #ifdef DT_V2
+#ifdef DT_F1
+    M.items[3].label = "1 to 1.3 GHz";
+#else
     M.items[3].label = "1 to 3 GHz";
+#endif
 #endif
     M.n_items = DT_CAL_PRESETS;
     if (dt_band >= 0) { M.items[DT_CAL_PRESETS].label = "This band only"; M.items[DT_CAL_PRESETS].value = dt_bands[dt_band].name; M.n_items = DT_CAL_PRESETS + 1; }
