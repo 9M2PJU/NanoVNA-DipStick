@@ -407,15 +407,26 @@ void dt_enter(void) {
 }
 
 // Saved slot whose calibration covers [lo, hi] with the smallest span
+// Where a calibration came from, best first: made on this unit, restored from the card at the
+// first start, imported from the stock firmware's slots, built-in starter.
+static int dt_cal_rank(const properties_t *p) {
+  return p->_reserved == DT_CAL_STARTER ? 3 : p->_reserved == DT_CAL_IMPORTED ? 2 : p->_reserved == DT_CAL_FROM_SD ? 1 : 0;
+}
+
+// The calibration to use for lo..hi. One made on this unit always wins over one that was only
+// brought in: a narrower imported calibration used to beat a fresh HF ALL, and its readings then
+// could not be fixed by calibrating again (issue #95). Within the same origin the narrowest
+// range wins, so "This band only" still beats a whole-range calibration.
 static int dt_find_cal_slot(freq_t lo, freq_t hi) {
-  int best = -1;
+  int best = -1, best_rank = 0;
   freq_t best_span = 0;
   for (int id = 0; id < SAVEAREA_MAX; id++) {
     const properties_t *p = get_properties(id);
     if (p == NULL || !(p->_cal_status & CALSTAT_APPLY)) continue;
     if (p->_cal_frequency0 > lo || p->_cal_frequency1 < hi) continue;
     freq_t span = p->_cal_frequency1 - p->_cal_frequency0;
-    if (best < 0 || span < best_span) { best = id; best_span = span; }
+    int rank = dt_cal_rank(p);
+    if (best < 0 || rank < best_rank || (rank == best_rank && span < best_span)) { best = id; best_rank = rank; best_span = span; }
   }
   return best;
 }

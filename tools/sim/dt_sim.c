@@ -1174,6 +1174,21 @@ int main(int argc, char **argv) {
   expect("later starts do not import again", import_calls == 1);
   slots[6] = slots[0]; slots[6]._reserved = DT_CAL_IMPORTED; slot_used[6] = true;
   expect("an imported slot is named IMPORTED", !strcmp(dt_slot_name(6), "IMPORTED"));
+  // Issue #95: a narrower imported calibration must not beat one made on this unit
+  { properties_t keep0 = slots[0]; bool used0 = slot_used[0];
+    slots[0]._reserved = 0; slots[0]._cal_status |= CALSTAT_APPLY; slots[0]._cal_frequency0 = 1500000; slots[0]._cal_frequency1 = 31000000; slot_used[0] = true;
+    slots[6]._cal_frequency0 = 1000000; slots[6]._cal_frequency1 = 8000000; slots[6]._cal_status |= CALSTAT_APPLY;
+    expect("40m uses the HF ALL made here, not the narrower imported one", dt_band_cal_slot(3) == 0);
+    expect("160m too", dt_band_cal_slot(0) == 0);
+    expect("30m, outside the imported one, uses HF ALL as before", dt_band_cal_slot(4) == 0);
+    slots[0]._reserved = DT_CAL_STARTER;
+    expect("an imported calibration still beats a built-in starter", dt_band_cal_slot(3) == 6);
+    slot_used[0] = false;
+    expect("and is used when it is the only one that covers the band", dt_band_cal_slot(3) == 6);
+    slots[0] = keep0; slots[0]._reserved = 0; slots[0]._cal_status |= CALSTAT_APPLY; slots[0]._cal_frequency0 = 1500000; slots[0]._cal_frequency1 = 31000000; slot_used[0] = true;
+    slots[6]._reserved = 0; slots[6]._cal_frequency0 = 6900000; slots[6]._cal_frequency1 = 7400000;
+    expect("a This-band-only calibration made here still beats HF ALL", dt_band_cal_slot(3) == 6 && dt_band_cal_slot(5) == 0);
+    slots[0] = keep0; slot_used[0] = used0; }
   slot_used[6] = false;
 
   printf("11a. Cable Check\n");
