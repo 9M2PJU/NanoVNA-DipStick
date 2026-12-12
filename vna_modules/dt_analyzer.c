@@ -641,7 +641,11 @@ int dt_import_old_cal(void) {
   const uint32_t hdr = offsetof(properties_t, _cal_data);
   const uint32_t len = hdr + CAL_TYPE_COUNT * DT_OLD_POINTS * 2 * sizeof(float);
   int done = 0;
-  for (int j = 0; j < DT_OLD_SLOTS; j++) {
+  // Top slot first. DipStick's slots (10 KB) lie over the stock ones (16 KB), and each one
+  // overlaps only stock slots with the same or a higher number. Saving to the highest free
+  // slot while reading downwards therefore only ever erases stock slots already read; reading
+  // upwards erased stock slots 4 to 6 before they were read.
+  for (int j = DT_OLD_SLOTS - 1; j >= 0; j--) {
     const uint8_t *src = (const uint8_t *)(DT_OLD_BASE + j * DT_OLD_SIZE);
     const properties_t *h = (const properties_t *)src;        // header fields only
     if (h->magic != PROPERTIES_MAGIC || !(h->_cal_status & CALSTAT_APPLY)) { DT_LOG("import %d: none", j); continue; }
