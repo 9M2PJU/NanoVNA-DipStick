@@ -16,7 +16,8 @@ screens, flash stock NanoVNA-D.
 
 **Current version: [DT-1.16](../../releases/tag/DT-1.16)** (tested on a real H4, hardware 4.3_MS). Test
 builds are on the Releases page as pre-releases; each one's notes say
-how far it has been tested. What's new in each version is in
+how far it has been tested, and [RELEASING.md](RELEASING.md) says how to
+report that one works. What's new in each version is in
 [CHANGELOG-DT.md](CHANGELOG-DT.md).
 
 **User manual:** [DipStick User Manual (PDF)](doc/DipStick-User-Manual.pdf),
