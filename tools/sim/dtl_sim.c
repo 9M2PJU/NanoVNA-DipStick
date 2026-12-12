@@ -467,6 +467,19 @@ int main(int argc, char **argv) {
   attached = PART_OPEN; keyl("MEASURE"); expect("an OPEN at the SHORT step is caught", L.cal_warn == 1 && L.cal_step == 1);
   attached = PART_SHORT; keyl("MEASURE"); attached = PART_LOAD; keyl("MEASURE");
   expect("calibrated and saved", L.view == LV_CAL_DONE && !L.cal_bad && slot_used[0]); screen("cal_done");
+  printf("1a2. The same part twice, then IGNORE: no calibration may be saved from it\n");
+  { bool keep = slot_used[0]; properties_t ks = slots[0];
+    slot_used[0] = false;
+    long_push(); L.sel = LM_CAL; push(); push();
+    attached = PART_OPEN; keyl("MEASURE"); attached = PART_OPEN; keyl("MEASURE");
+    expect("OPEN again on the SHORT step is caught", L.cal_warn == 1 && L.cal_step == 1);
+    keyl("IGNORE"); expect("IGNORE goes on to the LOAD step", L.cal_step == 2 && !L.cal_warn);
+    attached = PART_LOAD; keyl("MEASURE");
+    expect("the LOAD step refuses it: OPEN and SHORT read alike", L.view == LV_CAL_STEP && L.cal_warn == 5 && !slot_used[0]);
+    keyl("REDO"); expect("REDO starts again from the OPEN step", L.cal_step == 0 && !L.cal_warn);
+    attached = PART_OPEN; keyl("MEASURE"); attached = PART_SHORT; keyl("MEASURE"); attached = PART_LOAD; keyl("MEASURE");
+    expect("then a correct calibration saves", L.view == LV_CAL_DONE && slot_used[0]);
+    slots[0] = ks; slot_used[0] = keep; }
   printf("1b. A unit with a small raw signal (issue #45): the right parts give no warning\n");
   {
     bool keep = slot_used[0];
