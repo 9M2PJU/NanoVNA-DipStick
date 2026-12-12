@@ -85,6 +85,16 @@ file. These units normally work, but one has been reported to lose its
 calibrations at power-off ([issue #34](../../issues/34)). See *128 KB units*
 in the [README](README.md#128-kb-units).
 
+## My 2.8" NanoVNA-H says 64 KB in STM32CubeProgrammer. Can I use DipStick Lite?
+
+Several owners have, with `dfu-util` instead of STM32CubeProgrammer
+([issue #89](../../issues/89)). These units report 64 KB but are written and
+run beyond it: the firmware they ship with is already larger than 64 KB.
+Make a backup first (the README's install steps show how), then install with
+`dfu-util`. Reported working on hardware 3.6_MS and on a unit sold as V3.7.
+If yours loses its calibrations at power-off afterwards, please say so on the
+issue.
+
 ## What is the Generator chip setting, and which one do I pick?
 
 It tells DipStick which oscillator chip your unit has, so it knows how to make

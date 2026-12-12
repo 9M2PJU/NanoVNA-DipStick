@@ -52,6 +52,32 @@
   the menus, Multi-band Scan, Saved Results, Cable Check, Coax Test and Touch
   calibration.
 
+## DipStick Lite 0.16 (2.8" NanoVNA-H, in testing)
+- **MENU and BACK are the last key, at the bottom right**, as on the H4 since
+  DT-1.16 (issue #100, asked for by mikepesh). The main action is the key just
+  left of it.
+- **New: ADS-B 978 and ADS-B 1090** in the band list, with an ADS-B
+  calibration range (940 to 1120 MHz) as the fourth row under Calibrate. From
+  chevybowtie's pull request #104, asked for again by TrashHauler (issue #111).
+- **Cable Check reads short cables better** (issue #113, reported by
+  Jetfixxxer). It measured on the HF sweep only, where a cable of a few feet
+  barely turns the phase. For a short cable it now measures again on the
+  VHF/UHF sweep, when that range is calibrated, and keeps that reading.
+- **Fixed: the unit could hang at power-on or after a reset**, most often seen
+  as `capture` hanging soon after start (issue #80, reported by
+  raveofthewaves). The start-up of the ADC now waits properly. By pid1 (pull
+  request #107).
+- Cable Check's coax choice is saved when you measure or leave the screen, not
+  on every jog step, which saves wear on the flash. By Specter242 (pull
+  request #109).
+- Text drawn at the right edge of the screen is clipped safely. By superLost2
+  (pull request #87).
+- Smaller and faster number printing: numbers are no longer converted to
+  double precision on the way to the screen or the USB port, which frees about
+  1.5 KB. A new automatic check makes sure every number printed in Lite goes
+  the new way. By raveofthewaves (pull request #88).
+- About says "Community built by Dude Tested and Friends".
+
 ## DipStick Lite 0.15 (2.8" NanoVNA-H)
 - **The first full release of Lite, in two files. Install one or the other:**
   `NanoVNA-H_DipStick-Lite-0.15.bin` keeps SD card support and has no Smith
@@ -118,7 +144,7 @@
   load, HF Overview and its CHECK key, the number pad, Touch cal and the Smith
   chart. Not run on a unit in this version: Cable Check and Coax Test.
 
-## DipStick for the original NanoVNA-F, V0.1 (experimental, not yet run on a unit)
+## DipStick for the original NanoVNA-F, V0.1 (experimental)
 - A first DipStick build for the original NanoVNA-F (BH5HNU / Deepelec, hardware 2.3 and
   3.1): the same screens as the F V2 build, 50 kHz to 1.3 GHz.
 - The hardware check file ran on three owners' units first (issue #52): clock, processor,
