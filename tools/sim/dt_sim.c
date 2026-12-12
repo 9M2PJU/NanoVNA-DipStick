@@ -1589,6 +1589,34 @@ int main(int argc, char **argv) {
     }
     attached = PART_ANTENNA;
   }
+
+  printf("12. Numbers too long for their text buffers\n");
+  { char b[40];
+    dt_fmt_fixed(b, INFINITY, 2); expect("an infinite value is capped at 99999.00 (the cast was undefined)", !strcmp(b, "99999.00"));
+    dt_fmt_fixed(b, 1e7f, 1); expect("ten million ohms shows as 99999.0", !strcmp(b, "99999.0"));
+    dt_fmt_fixed(b, -1.236f, 2); expect("ordinary values are unchanged", !strcmp(b, "-1.24")); }
+  dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once();
+  for (int i = 0; i < sweep_points; i++) { measured[0][i][0] = 0.995f; measured[0][i][1] = 0; }   // both band edges unreadable,
+  measured[0][sweep_points / 2][0] = 0.2f;                                                          // one point a real load
+  dt_sweep_fresh = true; dt_ui_draw(REDRAW_PLOT); dt_build_model();
+  expect("Antenna Check with both band edges unreadable draws", M.swr_edge_lo > 99 && M.swr_edge_hi > 99);
+  dt_go(V_CHART, 0); U.chart = DT_CHART_SWR; loop_once();
+  { float complex z = 1e6f + 1e6f * I, g = (z - 50) / (z + 50);   // just short of an open, at 45 degrees
+    U.mk_set = 1; U.mk = 0; measured[0][0][0] = crealf(g); measured[0][0][1] = cimagf(g);
+    dt_build_model(); expect("chart marker at about a million ohms R and X", M.r > 1e5f && M.x > 1e5f);
+    dt_render(); U.mk_set = 0; }
+  memset(fake_flash, 0xFF, sizeof fake_flash);
+  attached = PART_LOAD;
+  dt_select_band(17); dt_band = 17; dt_go(V_CHECK, 0); loop_once(); int sa = dt_saved_add();
+  dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once(); int sb = dt_saved_add();
+  dt_go(V_SAVED, 0); dt_build_model();
+  expect("two results saved", sa >= 0 && sb >= 0 && M.n_items == 2);
+  expect("Saved Results row 1 reads \"#1  LoRa 868\"", !strcmp(M.items[0].label, "#1  LoRa 868"));
+  expect("row 2 reads \"#2  20m\"", !strcmp(M.items[1].label, "#2  20m"));
+  for (int i = 0; i < 98; i++) dt_saved_add();           // the number only grows: on to #100
+  dt_go(V_CHECK, 0); U.cmp_seq = 100; dt_build_model();
+  expect("COMPARE #100 fits its title", M.title && !strcmp(M.title, "COMPARE #100"));
+  U.cmp_seq = 0; attached = PART_ANTENNA;
   fails += golden_finish(argc, argv);
   printf("\n%s: %d failure(s)\n", fails ? "FAILED" : "ALL PASSED", fails);
   return fails != 0;

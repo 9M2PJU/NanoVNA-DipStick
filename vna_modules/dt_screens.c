@@ -53,6 +53,9 @@ char *dt_fmt_uint(char *p, uint32_t v) {
 
 char *dt_fmt_fixed(char *p, float v, int decimals) {
   if (v < 0) { *p++ = '-'; v = -v; }
+  // Cap the size: an infinite or huge value (R and X near an open) would make the cast below
+  // undefined and the text longer than the buffers it goes into. Nothing shown needs more.
+  if (!(v < 99999.0f)) v = 99999.0f;               // (99999.99 would round up to 100000 in float)
   uint32_t scale = 1;
   for (int i = 0; i < decimals; i++) scale *= 10;
   uint32_t n = (uint32_t)(v * scale + 0.5f);
@@ -368,7 +371,7 @@ static int graph_y(float swr) {
 }
 
 static void build_check(const dt_model_t *m) {
-  char b1[24], b2[24];
+  char b1[32], b2[32];
   // Hero row: big SWR
   int y = DT_STATUS_H, h = 100;
   highlight(y, h, T->accent);
@@ -419,9 +422,9 @@ static void build_check(const dt_model_t *m) {
   } else strcpy(b1, "none");
   row(y, rh, "2:1 WIDTH", ok ? dt_strdup(b1) : "-", T->text); y += rh;
   if (ok && m->band_hi > m->band_lo) {
-    char *p = dt_fmt_fixed(b1, m->swr_edge_lo, 2);
+    char *p = m->swr_edge_lo < 100.0f ? dt_fmt_fixed(b1, m->swr_edge_lo, 2) : cat(b1, "HI");   // unreadable: HI
     p = cat(p, "  " MDOT "  ");
-    dt_fmt_fixed(p, m->swr_edge_hi, 2);
+    if (m->swr_edge_hi < 100.0f) dt_fmt_fixed(p, m->swr_edge_hi, 2); else cat(p, "HI");
     row(y, rh, "BAND EDGES", dt_strdup(b1), T->text);
   } else row(y, rh, "BAND EDGES", "-", T->text);
   y += rh;
@@ -978,7 +981,7 @@ int dt_chart_hit(const dt_model_t *m, int x, int y) {
 }
 
 static void build_chart(const dt_model_t *m) {
-  char b1[24], b2[24];
+  char b1[32], b2[32];
   // Marker readout
   int y = DT_STATUS_H, h = 90;
   highlight(y, h, T->accent);
