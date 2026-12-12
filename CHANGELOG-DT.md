@@ -76,6 +76,16 @@
   double precision on the way to the screen or the USB port, which frees about
   1.5 KB. A new automatic check makes sure every number printed in Lite goes
   the new way. By raveofthewaves (pull request #88).
+- **Long lists say when there is more.** MORE BELOW and MORE ABOVE show under
+  a list that goes past the screen. On the Smith chart build Settings is the
+  ninth row of the main menu, and nothing showed it was there (issue #118,
+  reported by AlainTH).
+- **Fixed: Coax Test read some cables wrong.** 30 to 45 ft of cable read "Too
+  long", about 49 ft read as a shorted far end, and a real short around 40 ft
+  down read "Too long". Coax Test now only uses the VHF/UHF sweep for cables
+  under 5 m.
+- Cable Check: "Far end loaded" now adds that a very long or lossy cable reads
+  the same way.
 - About says "Community built by Dude Tested and Friends".
 
 ## DipStick Lite 0.15 (2.8" NanoVNA-H)

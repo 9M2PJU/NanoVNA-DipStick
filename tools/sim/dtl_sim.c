@@ -844,7 +844,14 @@ int main(int argc, char **argv) {
     l_open_band(5); l_go(LV_CHECK, 0); loop_once(); loop_once();   // its SWR graph reaches into that strip
     long_push(); expect("back on the menu", L.view == LV_MENU);
     int ink = 0; for (int y = y0; y < L_KEYS_Y; y++) for (int x = 0; x < L_W; x++) if (fb[y][x][0] | fb[y][x][1] | fb[y][x][2]) ink++;
-    expect("nothing left over from Antenna Check under the list", ink == 0);
+#ifdef DT_LITE_SMITH
+    expect("under the list: only MORE BELOW (Settings is the ninth row on the Smith build, issue #118)", ink > 0 && LM_MAIN_N > L_ROWS);
+    { L.sel = LM_MAIN_N - 1; L.dirty = true; l_render();
+      expect("at the last row the list has scrolled and Settings is on screen", L.top == LM_MAIN_N - L_ROWS && L.sel == LM_SET);
+      screen("menu_more_above"); L.sel = 0; L.top = 0; L.dirty = true; l_render(); }
+#else
+    expect("nothing left over from Antenna Check under the list", ink == 0 && LM_MAIN_N <= L_ROWS);
+#endif
     screen("menu_strip_clear");
     L.sel = 0; L.top = 0; L.dirty = true; l_render();
     uint8_t fl = L_CFG_FLAGS, bd = L_CFG_BAND;

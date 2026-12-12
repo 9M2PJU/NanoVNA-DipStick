@@ -709,7 +709,12 @@ static void l_list(const char *title, int n, const char *(*label)(int), const ch
     if (value) { const char *v = value(i); if (v) l_text(L_W - 8, y + 10, 2, 1, C_MUTED, bg, v); }
   }
   // the strip between the last row and the keys: clear what the last screen left there
-  l_fill(0, L_BAR_H + L_ROWS * L_ROW_H, L_W, L_KEYS_Y - L_BAR_H - L_ROWS * L_ROW_H, C_BG);
+  int sy = L_BAR_H + L_ROWS * L_ROW_H;
+  l_fill(0, sy, L_W, L_KEYS_Y - sy, C_BG);
+  // ...and say so when the list goes on past the screen (issue #118: on the Smith build
+  // Settings is the ninth row, and nothing showed there was one)
+  if (L.top > 0)          l_text(12, sy + 6, 0, 1, C_MUTED, C_BG, "MORE ABOVE");
+  if (L.top + L_ROWS < n) l_text(L_W - 8, sy + 6, 2, 1, C_ACCENT, C_BG, "MORE BELOW");
 }
 
 static const char *l_menu_label(int i) { return l_menu[i]; }
