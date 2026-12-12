@@ -655,15 +655,33 @@ int main(int argc, char **argv) {
     { int b = dt_band, sv = config_saves; jog_hold(1, 2000);
       expect("Antenna Check band: no repeat (each band is saved)", dt_band == (b + 1) % DT_BAND_COUNT && config_saves <= sv + 1); }
     long_push(); L.sel = LM_CABLE; push();
-    { int c = L_CFG_COAX; jog_hold(1, 2000); expect("Cable Check coax: no repeat (each step is saved)", L_CFG_COAX == (c + 1) % L_COAX_COUNT); }
+    { int c = L_CFG_COAX, sv = config_saves;
+      jog_hold(1, 2000);
+      expect("Cable Check coax: no repeat", L_CFG_COAX == (c + 1) % L_COAX_COUNT);
+      jog(-1); long_push();
+      expect("returning to the original coax needs no write", config_saves == sv);
+      push(); keyl("COAX"); jog(1); jog(-1);
+      expect("coax steps do not write flash", config_saves == sv);
+      long_push();
+      expect("leaving saves the final coax choice once", config_saves == sv + 1 && L_CFG_COAX == (c + 1) % L_COAX_COUNT);
+      push();
+    }
     l_open_band(5);
   }
   printf("5. Cable Check\n");
   long_push(); L.sel = LM_CABLE; push(); screen("cable_start");
   attached = PART_CABLE; cab_len = 15.39; cab_vf = 0.66; cab_k = 0.173; cab_end = 1;
+  int cable_saves = config_saves;
   while (L_CFG_COAX != 0) jog(1);
+  expect("no write before MEASURE", config_saves == cable_saves);
   keyl("MEASURE"); expect("50 ft RG-58 open", (L.cab.flags & DT_CABLE_VALID) && !(L.cab.flags & DT_CABLE_SHORT)); screen("cable_open");
   cab_end = -1; keyl("MEASURE"); expect("shorted far end", L.cab.flags & DT_CABLE_SHORT); screen("cable_short");
+  expect("two measurements save a changed coax choice once", config_saves == cable_saves + 1);
+  { int sv = config_saves;
+    keyl("COAX"); keyl((L_CFG_FLAGS & L_FLAG_METRES) ? "FT" : "M"); keyl("MENU");
+    expect("unit change saves the coax too, with no extra write on exit", config_saves == sv + 1);
+    push(); jog(-1); keyl((L_CFG_FLAGS & L_FLAG_METRES) ? "FT" : "M");
+  }
   printf("5b. Coax Test\n");
   long_push(); L.sel = LM_COAX; push(); screen("coax_length");
   L_CFG_FLAGS &= (uint8_t)~L_FLAG_METRES;            // feet

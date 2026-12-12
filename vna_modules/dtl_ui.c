@@ -104,7 +104,7 @@ static struct {
   uint8_t mode, dfu_armed;
   uint8_t view, sel, top;
   uint8_t cal_range, cal_step, cal_warn, cal_bad;
-  uint8_t tune_step, cab_done, about_taps, hf_ok;
+  uint8_t tune_step, cab_done, saved_coax, about_taps, hf_ok;
   // Coax Test: step 0 length, 1 open, 2 short, 3 results
   uint8_t cx_step, cx_lstep, cx_err;
   int16_t cx_len10;                      // real length in tenths of a foot or metre, 0 = not given
@@ -608,7 +608,16 @@ static void l_cal_measure(void) {
 //------------------------------------------------------------------------------
 // Cable Check: length and far end, from the HF (or VHF) calibration sweep
 //------------------------------------------------------------------------------
+// Keep jog and touch steps in RAM until measurement or exit.
+static void l_save_coax(void) {
+  if (L_CFG_COAX != L.saved_coax) {
+    config_save();
+    L.saved_coax = L_CFG_COAX;
+  }
+}
+
 static void l_cable_measure(void) {
+  l_save_coax();
   l_busy();
   int s = dt_cal_slot_for(3000000, 28000000);
   if (s < 0) s = dt_cal_slot_for(50000000, 200000000);
@@ -1283,8 +1292,9 @@ static void l_back(void) {
       l_go(LV_MENU, LM_COAX); break;
     case LV_SETTINGS: l_go(LV_MENU, LM_SET); break;
     case LV_ABOUT: l_go(LV_SETTINGS, LM_ABOUT - LM_GEN); break;
-    case LV_BANDS: case LV_CHECK: case LV_CHART: case LV_SMITH: case LV_CABLE: case LV_CAL_SETUP: case LV_CAL_DONE:
-      l_go(LV_MENU, L.view == LV_CHECK ? LM_CHECK : L.view == LV_CHART ? LM_CHART : L.view == LV_SMITH ? LM_SMITH : L.view == LV_CABLE ? LM_CABLE :
+    case LV_CABLE: l_save_coax(); l_go(LV_MENU, LM_CABLE); break;
+    case LV_BANDS: case LV_CHECK: case LV_CHART: case LV_SMITH: case LV_CAL_SETUP: case LV_CAL_DONE:
+      l_go(LV_MENU, L.view == LV_CHECK ? LM_CHECK : L.view == LV_CHART ? LM_CHART : L.view == LV_SMITH ? LM_SMITH :
                     L.view == LV_BANDS ? LM_CHECK : LM_CAL);
       break;
     default: break;
@@ -1311,7 +1321,7 @@ static void l_select(void) {
         case LM_SMITH: if (dt_band < 0) { l_go(LV_BANDS, 5); break; } l_open_band(dt_band); l_go(LV_SMITH, 0); break;
 #endif
         case LM_HF:    l_hf_open(); break;
-        case LM_CABLE: L.cab_done = 0; l_go(LV_CABLE, 0); break;
+        case LM_CABLE: L.saved_coax = L_CFG_COAX; L.cab_done = 0; l_go(LV_CABLE, 0); break;
         case LM_COAX:  L.cx_step = 0; L.cx_err = 0; if (!L.cx_lstep) L.cx_lstep = 1; l_go(LV_COAX, 0); break;
         case LM_CAL:   l_go(LV_CAL_SETUP, 0); break;
         case LM_SET:   l_go(LV_SETTINGS, 0); break;
@@ -1381,7 +1391,7 @@ static void l_move(int dir) {
       if (f != L.tune_f) { L.tune_f = f; l_tune_apply(); }
       break;
     }
-    case LV_CABLE: L_CFG_COAX = (L_CFG_COAX + L_COAX_COUNT + dir) % L_COAX_COUNT; config_save(); L.dirty = true; break;
+    case LV_CABLE: L_CFG_COAX = (L_CFG_COAX + L_COAX_COUNT + dir) % L_COAX_COUNT; L.dirty = true; break;
     case LV_COAX:
       if (L.cx_step == 0) {
         int v = L.cx_len10 + dir * l_cx_steps[L.cx_lstep];
@@ -1432,7 +1442,7 @@ static void l_key(int k) {
     case LV_CABLE:                                  // MENU, COAX, M or FT, MEASURE
       if (k == 0) l_back();
       if (k == 1) l_move(1);
-      if (k == 2) { L_CFG_FLAGS ^= L_FLAG_METRES; config_save(); L.dirty = true; }
+      if (k == 2) { L_CFG_FLAGS ^= L_FLAG_METRES; config_save(); L.saved_coax = L_CFG_COAX; L.dirty = true; }
       if (k == 3) l_cable_measure();
       break;
     case LV_COAX:
@@ -1511,8 +1521,7 @@ static void l_touch(int x, int y) {
 // Jog held left or right: keep moving until it is let go, as on the H4 (dt_jog_hold).
 // Starts after 0.4 s, then about 8 steps a second, faster after 2 s and again after
 // 4 s. The screen updates every step; sweeps wait until the jog is released.
-// Not where each step is saved to flash: band steps in Antenna Check, the coax in
-// Cable Check.
+// Keep band and coax selection at one step per press.
 #define L_HOLD_DELAY MS2ST(400)
 static void l_jog_hold(int d) {
   if (L.view == LV_CHECK || L.view == LV_CABLE) return;
