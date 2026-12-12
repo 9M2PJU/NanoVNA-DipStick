@@ -698,6 +698,15 @@ int main(int argc, char **argv) {
   dt_render(); shot("check_starter");
   dt_band = -1; dt_go(V_MENU, M_CAL);
   { int n0 = config_saves; dt_ui_start(); expect("no reinstall when starters are there", slots[0]._reserved == DT_CAL_STARTER); (void)n0; }
+  printf("1a. Only starters: every screen says STARTER, and starters earn no stars\n");
+  { int band0 = dt_band;
+    dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once(); dt_build_model();
+    expect("Antenna Check: STARTER, no stars", M.cal == 2 && M.stars == 0);
+    dt_go(V_MENU, M_TUNE); push(); loop_once(); dt_build_model();
+    expect("Tune: STARTER, no stars", U.view == V_TUNE && M.cal == 2 && M.stars == 0);
+    dt_go(V_CAL_SETUP, 0); dt_build_model(); expect("Calibrate list: STARTER", M.cal == 2);
+    dt_go(V_CABLE, 0); dt_build_model(); expect("Cable Check: STARTER", M.cal == 2);
+    dt_band = band0; }
   dt_go(V_MENU, M_CAL);
 
   printf("2. Calibrate HF ALL with the jog, including a wrong part\n");
