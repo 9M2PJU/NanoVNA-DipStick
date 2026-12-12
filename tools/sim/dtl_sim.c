@@ -449,6 +449,8 @@ static void text_cost(const char *str, int size) {
 
 int main(int argc, char **argv) {
   printf("DipStick Lite simulator\n");
+  expect("text at the right screen edge returns without drawing",
+         l_text(L_W, 0, 0, 1, C_TEXT, C_BG, "X") == 0);
   dt_ui_start(); loop_once();
   expect("starts on the menu with no calibration", L.view == LV_MENU);
   screen("menu");

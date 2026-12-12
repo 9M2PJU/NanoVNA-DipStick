@@ -510,6 +510,7 @@ Thank you to everyone who has tested, reported and built DipStick.
 - **Kalib-KN4V**: reporting the upside-down screen on ST7789 NanoVNA-Hs (issue #9).
 - **coreymckay4433** (YouTube): the idea for Coax Test (impedance and velocity
   factor of a cable).
+- **superLost2**: a DipStick Lite right-edge text-clipping regression check (PR #87).
 
 Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
