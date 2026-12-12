@@ -19,6 +19,14 @@ builds are on the Releases page as pre-releases; each one's notes say
 how far it has been tested. What's new in each version is in
 [CHANGELOG-DT.md](CHANGELOG-DT.md).
 
+**Project status:** new features are paused for a week or two while calibration
+storage and memory are reworked. Bug fixes and test reports are welcome.
+Details: [issue #147](../../issues/147).
+
+**Known issue on the H4:** installing DT-1.16 over the stock firmware erases the
+factory calibration ([issue #127](../../issues/127)). Make the backup in the
+install steps first. A fix is being tested for DT-1.17.
+
 **User manual:** [DipStick User Manual (PDF)](doc/DipStick-User-Manual.pdf),
 with annotated pictures of every screen.
 
