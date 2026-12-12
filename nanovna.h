@@ -109,7 +109,7 @@
 #else
 // DipStick Lite for the 2.8" NanoVNA-H: landscape, the stock LCD code and fonts
 #define __DT_LITE__
-#define DT_LITE_VERSION "Lite 0.15"
+#define DT_LITE_VERSION "Lite 0.16"
 #define __DT_ONLY__
 #endif
 // Experimental Lite build (make TARGET=F072 SMITH=1): SD card support, which Lite's screens never
@@ -117,7 +117,7 @@
 #if defined(__DT_LITE__) && defined(DT_LITE_SMITH)
 #undef __USE_SD_CARD__
 #undef DT_LITE_VERSION
-#define DT_LITE_VERSION "Lite 0.15-smith"
+#define DT_LITE_VERSION "Lite 0.16-smith"
 #endif
 // Add Z normalization feature
 //#define __VNA_Z_RENORMALIZATION__
