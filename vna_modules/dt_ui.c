@@ -941,7 +941,13 @@ bool dt_ui_draw(uint16_t redraw) {
       DT_LOG("alive act%d v%d sweeps%u renders%u flushes%u", U.active, U.view, dt_dbg_sweeps, dt_dbg_renders, dt_dbg_flushes); } }
 #endif
   if (!U.active) return false;
-  if (redraw & REDRAW_PLOT) {            // a sweep finished
+  if ((redraw & REDRAW_PLOT) && !dt_sweep_fresh) {
+    // What is swept changed (update_frequencies() asks for REDRAW_PLOT too) and no sweep of
+    // it has completed: measured[] still holds the old one, so show nothing until it has
+    U.have = false; U.tune_have = 0;
+    U.dirty = true;
+  } else if (redraw & REDRAW_PLOT) {     // a sweep of what is on screen finished
+    dt_sweep_fresh = false;
     dt_analyze(&U.res);
     U.have = true;
     if (U.view == V_CHECK || U.view == V_CHART) U.dirty = true;

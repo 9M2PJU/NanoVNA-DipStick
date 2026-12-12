@@ -158,14 +158,19 @@ static void set_trace_enable(int t, bool e) { trace[t].enabled = e; }
 static void plot_set_measure_mode(int m) { measure_mode = m; }
 static void request_to_redraw(int f) { (void)f; }
 static const properties_t *get_properties(int id) { return slot_used[id] ? &slots[id] : NULL; }
-static void set_sweep_points(int n) { sweep_points = n; }
+// As main.c: a sweep that completed is fresh until update_frequencies() changes what is swept.
+// set_sweep_frequency() and load_properties() always call it, set_sweep_points() when the count changes.
+static bool dt_sweep_fresh;
+static void set_sweep_points(int n) { if (n != sweep_points) dt_sweep_fresh = false; sweep_points = n; }
 static void set_sweep_frequency(int t, freq_t f) {
+  dt_sweep_fresh = false;
   if (t == ST_CW) { frequency0 = frequency1 = f; return; }
   if (t == ST_START) { frequency0 = f; if (frequency1 < f) frequency1 = f; }
   else { frequency1 = f; if (frequency0 > f) frequency0 = f; }
 }
 static int load_properties(int id) {
   const properties_t *p = &slots[id];
+  dt_sweep_fresh = false;
   cal_status = p->_cal_status; cal_frequency0 = p->_cal_frequency0; cal_frequency1 = p->_cal_frequency1;
   cal_sweep_points = p->_cal_sweep_points; frequency0 = p->_frequency0; frequency1 = p->_frequency1; sweep_points = p->_sweep_points;
   current_props._reserved = p->_reserved;
@@ -345,6 +350,7 @@ static const char *view_name[] = {"MENU", "CHECK", "MULTI", "GROUPS", "BANDS", "
 
 static void loop_once(void) {           // one pass of the firmware's main loop
   sim_sweep();
+  dt_sweep_fresh = true;                 // main.c: the sweep completed
   if (!dt_ui_draw(REDRAW_PLOT)) {}
   sim_now += 300;
 }
@@ -871,6 +877,15 @@ int main(int argc, char **argv) {
   keyl("MENU"); expect_view(V_MENU, M_CHECK);
   dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once();
 
+  printf("4g. A band step is not analysed with the old band's sweep\n");
+  expect("20m swept and analysed", U.have && dt_band == 5);
+  // One firmware pass: the 20m sweep completes, the band steps up in ui_process(), and
+  // draw_all() runs before any 17m sweep (main.c: sweep, ui_process, draw_all)
+  dt_sweep_fresh = true; dt_band_step(1); dt_ui_draw(REDRAW_PLOT);
+  expect("17m shows no result from the 20m sweep", dt_band == 6 && !U.have);
+  loop_once(); expect("17m's own sweep is analysed", U.have && U.res.f_dip >= frequency0 && U.res.f_dip <= frequency1);
+  dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once();
+
   printf("4f. Target SWR is the big number, best SWR in its own row\n");
   dt_build_model();
   expect("big number is the SWR at the 14.175 target, worse than the dip", M.t_swr > M.swr + 0.1f && fabsf(M.swr - 1.20f) < 0.02f);
@@ -948,6 +963,15 @@ int main(int argc, char **argv) {
   U.tune_f = 600000000; dt_tune_apply(); loop_once(); dt_build_model();
   expect("no calibration at 600 MHz: warned", U.tune_cal < 0 && M.uncal);
   shot("tune_uncal");
+  U.tune_f = 14050000; dt_tune_apply(); loop_once();
+  expect("back at 14.050 MHz: SWR 1.20", U.tune_have && fabsf(U.tune_swr - 1.20f) < 0.03f);
+  // One firmware pass: the 14.050 sweep completes, the jog steps to 14.150 in ui_process(),
+  // and draw_all() runs before the 14.150 sweep
+  dt_sweep_fresh = true; U.tune_f = 14150000; dt_tune_apply(); dt_ui_draw(REDRAW_PLOT);
+  expect("14.150 MHz is not given the 14.050 reading", !U.tune_have && U.tune_best == 0);
+  loop_once(); expect("its own reading follows (SWR 1.30), and best is that reading, not 1.20",
+                      U.tune_have && U.tune_swr > 1.25f && fabsf(U.tune_best - U.tune_swr) < 1e-4f);
+  U.tune_f = 600000000; dt_tune_apply(); loop_once();
   printf("4e. Typing a frequency\n");
   keyl("FREQ"); expect_view(V_KEYPAD, 0);
   dt_build_model(); expect("Tune's number pad: its own title, no RESET key", !U.kp_target && !strcmp(M.title, "ENTER FREQUENCY") && !M.keys[3]);

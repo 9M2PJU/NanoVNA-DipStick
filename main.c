@@ -277,6 +277,11 @@ static THD_FUNCTION(Thread1, arg)
     } else {
       __WFI();
     }
+#ifdef __DT_UI__
+    // Set before the shell and ui_process() run: if either changes what is swept,
+    // update_frequencies() clears it again and the DT screens wait for the next sweep
+    if (completed) dt_sweep_fresh = true;
+#endif
     // Run Shell command in sweep thread
     while (shell_function) {
       shell_function(shell_nargs - 1, &shell_args[1]);
@@ -1564,9 +1569,18 @@ update_marker_index(freq_t fstart, freq_t fstop, uint16_t points)
   }
 }
 
+#ifdef __DT_UI__
+// True from a completed sweep until what is swept changes. update_frequencies() also asks for
+// REDRAW_PLOT, so the DT screens use this to tell a new sweep from a frequency change.
+bool dt_sweep_fresh;
+#endif
+
 static void
 update_frequencies(void)
 {
+#ifdef __DT_UI__
+  dt_sweep_fresh = false;              // measured[] no longer matches the frequencies
+#endif
   freq_t start = get_sweep_frequency(ST_START);
   freq_t stop  = get_sweep_frequency(ST_STOP);
   // Settings restored from backup registers or flash may come from a build with more points
