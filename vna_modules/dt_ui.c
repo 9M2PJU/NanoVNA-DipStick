@@ -886,7 +886,8 @@ static void dt_build_model(void) {
     M.note = n ? "COMPARE lays the saved curve under a live sweep of the same band. The newest 10 are kept."
                : "Nothing saved yet. In Antenna Check, press SAVE to keep a result to compare against later.";
     M.key_wide_last = 1;
-    if (n) dt_set_keys("MENU", U.del_armed ? "DELETE?" : "DELETE", "COMPARE", NULL);
+    // Armed: "CONFIRM", not "DELETE?": the key font (dt_font_bodyb) has no '?', which vanished
+    if (n) dt_set_keys("MENU", U.del_armed ? "CONFIRM" : "DELETE", "COMPARE", NULL);
     else   dt_set_keys("MENU", NULL, NULL, NULL);
     break;
   }

@@ -348,10 +348,32 @@ static void sim_flash_write(const void *buf) { memcpy(fake_flash, buf, DT_RESULT
 static int fails, shot_n;
 static const char *view_name[] = {"MENU", "CHECK", "MULTI", "GROUPS", "BANDS", "CAL_SETUP", "CAL_STEP", "CAL_DONE", "SETTINGS", "ABOUT", "SAVED", "TUNE", "KEYPAD", "CHART", "CABLE", "HELP", "CABLE_TBL", "COAXT", "ADV"};
 
+// Every soft-key label must be drawable in the key font (dt_screens.c soft_keys: dt_font_bodyb).
+// The fonts are subsets (tools/dtfont.py), and a character outside the subset has an empty glyph,
+// so it vanishes without a trace: "DELETE?" drew exactly as "DELETE".
+#include "dt_fonts.h"
+static void check_key_labels(void) {
+  static const char *reported[16]; static int n_reported;
+  for (int i = 0; i < 5 && M.keys[i]; i++) {
+    const char *s = M.keys[i];
+    if (s[0] == DT_KEY_DOWN[0] || s[0] == DT_KEY_UP[0]) continue;      // drawn as triangles
+    for (const unsigned char *c = (const unsigned char *)s; *c; c++) {
+      if (*c >= dt_font_bodyb.first && *c <= dt_font_bodyb.last && dt_font_bodyb.g[*c - dt_font_bodyb.first].adv) continue;
+      int seen = 0;
+      for (int j = 0; j < n_reported; j++) if (reported[j] == s) seen = 1;
+      if (!seen && n_reported < 16) {
+        reported[n_reported++] = s;
+        printf("  FAIL key \"%s\": the key font has no '%c', so it is not drawn\n", s, *c); fails++;
+      }
+      break;
+    }
+  }
+}
 static void loop_once(void) {           // one pass of the firmware's main loop
   sim_sweep();
   dt_sweep_fresh = true;                 // main.c: the sweep completed
   if (!dt_ui_draw(REDRAW_PLOT)) {}
+  check_key_labels();
   sim_now += 300;
 }
 static void shot(const char *name) {
@@ -920,8 +942,8 @@ int main(int argc, char **argv) {
   expect("only the newest 10 are kept", dt_saved_count() == 10 && DT_SAVED_AREA[0].seq == 2 && DT_SAVED_AREA[9].seq == 11);
   expect("new save is selected", U.view == V_SAVED && U.sel == 9);
   keyl("DELETE"); expect("DELETE asks first", U.del_armed && dt_saved_count() == 10);
-  dt_build_model(); expect("key reads DELETE?", !strcmp(M.keys[1], "DELETE?"));
-  keyl("DELETE?"); expect("second press deletes #11", dt_saved_count() == 9 && DT_SAVED_AREA[8].seq == 10 && U.sel == 8);
+  dt_build_model(); expect("key reads CONFIRM", !strcmp(M.keys[1], "CONFIRM"));
+  keyl("CONFIRM"); expect("second press deletes #11", dt_saved_count() == 9 && DT_SAVED_AREA[8].seq == 10 && U.sel == 8);
   keyl("DELETE"); jog(-1); expect("moving disarms DELETE", !U.del_armed);
   dt_go(V_SAVED, 0); push(); dt_build_model(); expect("compare from the list", U.view == V_CHECK && U.cmp_seq == 2 && M.ref_curve);
   keyl(DT_KEY_UP); expect("BAND up clears the compare", U.view == V_CHECK && dt_band == 6 && !U.cmp_seq);
@@ -1617,6 +1639,14 @@ int main(int argc, char **argv) {
   dt_go(V_CHECK, 0); U.cmp_seq = 100; dt_build_model();
   expect("COMPARE #100 fits its title", M.title && !strcmp(M.title, "COMPARE #100"));
   U.cmp_seq = 0; attached = PART_ANTENNA;
+
+  printf("12b. DELETE in Saved Results asks before it deletes\n");
+  { int m = M_SAVED; dt_go(V_MENU, m); push(); expect_view(V_SAVED, -1);
+    int n0 = dt_saved_count();
+    keyl("DELETE"); dt_build_model();
+    expect("one tap: nothing deleted yet", dt_saved_count() == n0);
+    expect("...and the key now asks \"CONFIRM\"", M.keys[1] && !strcmp(M.keys[1], "CONFIRM"));
+    keyl("CONFIRM"); expect("a second tap deletes one", dt_saved_count() == n0 - 1); }
   fails += golden_finish(argc, argv);
   printf("\n%s: %d failure(s)\n", fails ? "FAILED" : "ALL PASSED", fails);
   return fails != 0;
