@@ -341,11 +341,14 @@ static void l_keys5(const char *a, const char *b, const char *c, const char *d, 
   if (l_live) return;
   int w = L_W / 4;
   l_fill(0, L_KEYS_Y, L_W, L_KEYS_H, C_BG);
-  for (int i = 0; i < 4; i++) {
+  // The way out (a) is drawn last, at the bottom right, as on the H4 from DT-1.16; the main
+  // action (d) sits just left of it. Callers still list the way out first and the main action last.
+  for (int pos = 0; pos < 4; pos++) {
+    int i = (pos + 1) & 3;
     if (!k[i]) continue;
     bool acc = main && i == 3;
-    l_fill(i * w + 2, L_KEYS_Y + 3, w - 4, L_KEYS_H - 5, acc ? C_ACCENT : C_KEY);
-    l_text(i * w + w / 2, L_KEYS_Y + (L_KEYS_H - 10) / 2, 1, 1, acc ? C_BG : C_TEXT, acc ? C_ACCENT : C_KEY, k[i]);
+    l_fill(pos * w + 2, L_KEYS_Y + 3, w - 4, L_KEYS_H - 5, acc ? C_ACCENT : C_KEY);
+    l_text(pos * w + w / 2, L_KEYS_Y + (L_KEYS_H - 10) / 2, 1, 1, acc ? C_BG : C_TEXT, acc ? C_ACCENT : C_KEY, k[i]);
   }
 }
 #define l_keys(a, b, c, d)       l_keys5(a, b, c, d, true)
@@ -1478,7 +1481,7 @@ static void l_key(int k) {
 }
 
 static void l_touch(int x, int y) {
-  if (y >= L_KEYS_Y) { l_key(x * 4 / L_W); return; }
+  if (y >= L_KEYS_Y) { l_key((x * 4 / L_W + 1) & 3); return; }   // screen position to key (see l_keys5)
   int n = l_list_len();
   if (n && y >= L_BAR_H) {
     // only the rows on screen: under the last one, above the keys, is not a row

@@ -401,7 +401,7 @@ static void tap(int x, int y) { q_touch_x = y; q_touch_y = LCD_HEIGHT - 1 - x; /
 // Press the soft key with this label (by name, so a test still presses the same key when the layout changes)
 static void keyl(const char *label) {
   if (L.dirty || L.live) l_render();               // as the unit would have drawn it by now
-  for (int i = 0; i < 4; i++) if (sim_keys[i] && !strcmp(sim_keys[i], label)) { tap(i * 60 + 30, 300); return; }
+  for (int i = 0; i < 4; i++) if (sim_keys[i] && !strcmp(sim_keys[i], label)) { tap(((i + 3) & 3) * 60 + 30, 300); return; }   // the way out is drawn at the right
   printf("  FAIL no key \"%s\" on view %d\n", label, L.view); fails++;
 }
 #define SX(e) ((e) - LM_GEN)   // a Settings entry's row in the Settings list
@@ -901,7 +901,7 @@ int main(int argc, char **argv) {
     l_open_band(5);
     l_go(LV_MENU, 0); L.dirty = true; l_render();
     expect("Main menu: nothing to leave, then UP, DOWN, OPEN", !sim_keys[0] && !strcmp(sim_keys[1], "UP") && !strcmp(sim_keys[2], "DOWN") && !strcmp(sim_keys[3], "OPEN"));
-    tap(30, 300); expect("...and a tap where the first key would be does nothing", L.view == LV_MENU && L.sel == 0);
+    tap(210, 300); expect("...and a tap where the way out would be (bottom right) does nothing", L.view == LV_MENU && L.sel == 0);
     WAYOUT("Antenna Check",          l_go(LV_CHECK, 0),                                    "MENU", L.view == LV_MENU && L.sel == LM_CHECK);
     WAYOUT("Band list",              l_go(LV_BANDS, 0),                                    "MENU", L.view == LV_MENU);
     WAYOUT("Tune Mode",              l_tune_open(),                                        "MENU", L.view == LV_MENU && L.sel == LM_TUNE);
