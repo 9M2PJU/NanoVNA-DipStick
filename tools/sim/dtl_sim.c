@@ -978,6 +978,18 @@ int main(int argc, char **argv) {
     expect("a 12 m cable still reads on HF", (L.cab.flags & DT_CABLE_VALID) && !(L.cab.flags & DT_CABLE_ALIAS) && L.cab.f_lo < 45000000 && len > 11.7f && len < 12.3f);
     cab_len = 4.0; keyl("MEASURE"); len = 299792458.0f * 0.66f * L.cab.delay / 2;
     expect("a 4 m cable reads right whichever sweep is kept", (L.cab.flags & DT_CABLE_VALID) && !(L.cab.flags & DT_CABLE_ALIAS) && len > 3.9f && len < 4.1f);
+    // Coax Test took cables under 15 m to the VHF/UHF sweep, which only follows 8.6 m here:
+    // 30 to 45 ft read "Too long" and 49 ft read as shorted
+    static const double ft[] = {6, 20, 30, 40, 45, 49, 50, 100};
+    for (unsigned i = 0; i < sizeof ft / sizeof *ft; i++) {
+      cab_len = ft[i] * 0.3048; cab_end = 1; L.cx_err = 0; L.cx_step = 1; l_cx_open();
+      float got = 299792458.0f * 0.66f * L.cx.delay / 2 / 0.3048f;
+      char name[64]; sprintf(name, "Coax Test, open step: %g ft of RG-58 reads right", ft[i]);
+      expect(name, !L.cx_err && L.cx_step == 2 && fabsf(got - (float)ft[i]) < 0.3f);
+    }
+    cab_len = 12.0; cab_end = -1; L.cx_err = 0; L.cx_step = 1; l_cx_open();
+    expect("a real short at 12 m is still refused at the open step", L.cx_err == L_CX_SHORTED);
+    cab_end = 1; L.cx_step = 0;
     attached = PART_ANTENNA; l_go(LV_MENU, 0);
   }
   fails += golden_finish(argc, argv);

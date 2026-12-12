@@ -513,6 +513,7 @@ static void dt_coax_sweep(int slot) {
   dt_sweep_now(cal_frequency0, cal_frequency1, SWEEP_POINTS_MAX);
 }
 
+#define DT_COAX_VHF_MAX_M (SWEEP_POINTS_MAX >= 201 ? 10.0f : 5.0f)
 int dt_coaxtest_open(dt_cable_t *c) {
   int sa = dt_cal_slot_for(3000000, 28000000), sb = dt_cal_slot_for(50000000, 200000000);
   c->flags = 0;
@@ -521,12 +522,17 @@ int dt_coaxtest_open(dt_cable_t *c) {
   int s = sa >= 0 ? sa : sb;
   dt_coax_sweep(s);
   dt_cable_analyze(c, s == sa ? 3600000 : 50000000, s == sa ? 28000000 : 146000000);
-  // Short cables: the VHF/UHF sweep turns the phase further, so it reads finer
+  // Short cables: the VHF/UHF sweep turns the phase further, so it reads finer. Its
+  // points are far apart, though: past about 17 m (201 points) or 8.6 m (101) the phase
+  // turns too far between two of them to follow, and just short of that a cable read as
+  // shorted. So only cables well inside that go to it, and HF is kept if it is not clean.
   if (s == sa && sb >= 0 && (c->flags & DT_CABLE_VALID) && !(c->flags & DT_CABLE_ALIAS) &&
-      299792458.0f * 0.66f * c->delay / 2 < 15.0f) {
-    s = sb;
-    dt_coax_sweep(s);
+      299792458.0f * 0.66f * c->delay / 2 < DT_COAX_VHF_MAX_M) {
+    uint8_t hf_end = c->flags & DT_CABLE_SHORT;
+    dt_coax_sweep(sb);
     dt_cable_analyze(c, 50000000, 146000000);
+    if ((c->flags & (DT_CABLE_VALID | DT_CABLE_ALIAS)) == DT_CABLE_VALID && (c->flags & DT_CABLE_SHORT) == hf_end) s = sb;
+    else { dt_coax_sweep(sa); dt_cable_analyze(c, 3600000, 28000000); }
   }
   dt_coax_stride = (uint8_t)((sweep_points + DT_COAX_KEEP - 1) / DT_COAX_KEEP);
   dt_coax_n = (sweep_points + dt_coax_stride - 1) / dt_coax_stride;

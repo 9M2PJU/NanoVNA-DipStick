@@ -1552,6 +1552,19 @@ int main(int argc, char **argv) {
 #undef WAYOUT
     U.cx_step = 0; dt_go(V_MENU, 0); loop_once();
   }
+  printf("Coax Test: which sweep reads the open step (found with issue #113)\n");
+  {
+    static const double m[] = {0.6, 3, 8, 9.5, 11, 13, 14.9, 15.24, 16.5, 30};
+    attached = PART_CABLE; cab_vf = 0.66; cab_k = 0.173; cab_z0 = 50; cab_end = 1; cab_disp = 0;
+    for (unsigned i = 0; i < sizeof m / sizeof *m; i++) {
+      dt_cable_t c; cab_len = m[i];
+      int s = dt_coaxtest_open(&c);
+      float got = 299792458.0f * 0.66f * c.delay / 2;
+      char name[64]; sprintf(name, "%g m of RG-58, far end open, reads right", m[i]);
+      expect(name, s >= 0 && (c.flags & (DT_CABLE_VALID | DT_CABLE_ALIAS | DT_CABLE_SHORT | DT_CABLE_LOADED)) == DT_CABLE_VALID && fabsf(got - (float)m[i]) < 0.02f * (float)m[i] + 0.03f);
+    }
+    attached = PART_ANTENNA;
+  }
   fails += golden_finish(argc, argv);
   printf("\n%s: %d failure(s)\n", fails ? "FAILED" : "ALL PASSED", fails);
   return fails != 0;

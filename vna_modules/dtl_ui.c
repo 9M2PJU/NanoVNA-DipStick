@@ -1100,7 +1100,7 @@ static void l_cable_screen(void) {
     l_text(8, 58, 0, 1, C_MUTED, C_BG, (L.cab.flags & DT_CABLE_ALIAS) ? "Too long to measure." : "Calibrate the HF range first.");
   } else if (L.cab.flags & DT_CABLE_LOADED) {
     l_text(8, 30, 0, 2, C_WARN, C_BG, "Far end loaded");
-    l_text(8, 58, 0, 1, C_MUTED, C_BG, "Take the antenna or load off.");
+    l_lines(8, 58, 1, C_MUTED, 12, "Take the antenna or load off.\nA very long or lossy cable\nreads this way too.");
   } else {
     float len = 299792458.0f * l_coax[ci].vf * L.cab.delay / 2;
     plot_printf(b, sizeof b, feet ? "%.1f" : "%.2f", ARG_F(feet ? len * 3.28084f : len));
