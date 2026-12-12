@@ -3,9 +3,10 @@
 This folder is a DipStick build for the original NanoVNA-F: the 4.3 inch unit by BH5HNU / Deepelec,
 hardware 2.3 and 3.1. It is **not** for the NanoVNA-F V2 or V3, which have their own files.
 
-**The measuring build has never run on a real unit.** Nobody on the project owns one. The hardware
-check file has run on three owners' units (hardware 2.3 and 3.1). Follow
-[issue #52](https://github.com/HamRadioDude/NanoVNA-DipStick/issues/52) if you can help test.
+Nobody on the project owns one, so its owners tested it. On the first day V0.1 ran on six units,
+hardware 2.3, 3.1 and 3.2 (the DeepVNA 101): calibration, a 50 ohm load, and antennas compared
+against a RigExpert, another NanoVNA and the stock firmware. Reports and photos are in
+[issue #52](https://github.com/HamRadioDude/NanoVNA-DipStick/issues/52).
 
 ## The two files
 
@@ -20,12 +21,12 @@ Confirmed by the check file on real units: the clock crystal, the processor (STM
 the screen (ID `00 80 00`, left as the bootloader set it up), the three keys, the pressure touch
 screen, and that the signal source and the receiver chip answer.
 
-Not yet confirmed on a unit: the readings. The measuring code follows the maker's published
-firmware step for step, but it has only run against a test signal on a PC.
+Confirmed by V0.1 on real units: the readings, on HF, VHF/UHF and around 915 MHz. One owner's
+20m antenna read 1.27 at 14.043 MHz on DipStick and 1.26 at 14.043 MHz on a RigExpert.
 
 - The battery gauge may read wrong. The check file read a very low voltage on the pin the public
   source names.
-- Hardware 2.2 and 3.2 (DeepVNA 101) have not been tried at all.
+- Hardware 2.2 has not been tried at all.
 - No USB link to PC programs, and no call sign from the update drive.
 - The backlight stays as the bootloader leaves it.
 

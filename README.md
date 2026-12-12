@@ -121,6 +121,24 @@ NanoVNA firmware, and that source [was published](https://github.com/flyoob/Nano
 Anyway, now it has open firmware: this port, along with everything we learned
 about the board.
 
+## Other hardware: the original NanoVNA-F (experimental)
+
+Have the **original NanoVNA-F** (the 4.3" unit by BH5HNU / Deepelec, also sold as the
+**DeepVNA 101**)? It has its own DipStick build, **V0.1**, a pre-release on the
+[Releases](../../releases) page: `NanoVNA-F_DipStick-V0.1.bin`. It has the same screens as
+the F V2 build and covers 50 kHz to 1.3 GHz. It is **not** for the NanoVNA-F V2 or V3.
+
+Nobody on the project owns one, so it was built from the maker's published source
+([flyoob/NanoVNA-F](https://github.com/flyoob/NanoVNA-F), GPL v3) and tested by its owners.
+On the first day it ran on six units, hardware 2.3, 3.1 and 3.2: calibration, a 50 ohm
+load, and antennas compared against a RigExpert, another NanoVNA and the stock firmware
+(tested by bazatheman0, rioent, R1ch1e-Lee, N7SIX, Flying-Pit and dylanmc, issue #52).
+Hardware 2.2 has not been tried. There is no USB link to PC programs yet.
+
+Install it like the F V2 build: rename the file to `update.bin`, hold the middle key while
+switching on, copy it to the drive that appears. Details and how to go back to stock:
+[NANOVNA_F/README.md](NANOVNA_F/README.md).
+
 ## Other hardware: NanoVNA V2_2 (unofficial port)
 
 Have a **NanoVNA V2_2** (for example the Zeenko SAA-2N, 4" screen, up to 3 GHz)?
@@ -458,6 +476,9 @@ Thank you to everyone who has tested, reported and built DipStick.
   page at a time (PR #96); finding, tracing and testing the `touch` and
   `release` hang (issue #93); hardware runs of Lite 0.13 and 0.14; and install
   and build fixes in this README (PRs #91, #92).
+- **bazatheman0, rioent, R1ch1e-Lee, N7SIX, Flying-Pit, dylanmc**: ran the original
+  NanoVNA-F hardware check and the first DipStick build for it on their own units,
+  within hours, with photos and comparisons (issue #52).
 - **chevybowtie**: ADS-B 978 and 1090 in Antenna Check, in the F V2 build from
   V0.17 (from pull request #104).
 - **qetuo**: testing and issue reports (band arrows into uncalibrated bands,
