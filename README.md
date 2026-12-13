@@ -49,15 +49,15 @@ DipStick's antenna tools on it: Antenna Check, Tune Mode, SWR Chart, Cable
 Check, Coax Test and the calibration wizard, in portrait with the ports on top,
 in DipStick's smooth fonts.
 
-**Current version: [Lite 0.15](../../releases/tag/lite-0.15)**, the first full release of Lite. Both files have run on a real 2.8" H as test builds from the same source.
-New in 0.15: the settings are under a Settings entry, MENU and BACK are always at the bottom left, and a number pad lets you type an exact target or frequency.
+**Current version: [Lite 0.16](../../releases/tag/lite-0.16).** Four real 2.8" units passed every check on the last test build, and the release files are those same files, byte for byte.
+New in 0.16: MENU and BACK are the last key at the bottom right, ADS-B 978 and 1090, long lists say when there is more, the power-on hang is fixed, and Cable Check reads short cables better.
 
 **Two files. Install one or the other:**
 
 | File | Smith chart | SD card support |
 |---|---|---|
-| `NanoVNA-H_DipStick-Lite-0.15.bin` | No | Yes |
-| `NanoVNA-H_DipStick-Lite-0.15-smith.bin` | Yes | No |
+| `NanoVNA-H_DipStick-Lite-0.16.bin` | No | Yes |
+| `NanoVNA-H_DipStick-Lite-0.16-smith.bin` | Yes | No |
 
 The chip has no room for both. SD card support on Lite means the `sd_list`, `sd_read` and `sd_delete` console commands and running a `config.ini` from a card at power-on. Lite's screens never use the card, so unless you use those, the Smith file loses you nothing. If your H has a card slot, take the card out for the Smith file. You can swap between the two files without losing calibrations.
 

@@ -52,7 +52,7 @@
   the menus, Multi-band Scan, Saved Results, Cable Check, Coax Test and Touch
   calibration.
 
-## DipStick Lite 0.16 (2.8" NanoVNA-H, in testing)
+## DipStick Lite 0.16 (2.8" NanoVNA-H)
 - **MENU and BACK are the last key, at the bottom right**, as on the H4 since
   DT-1.16 (issue #100, asked for by mikepesh). The main action is the key just
   left of it.
