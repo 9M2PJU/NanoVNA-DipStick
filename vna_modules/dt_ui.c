@@ -547,7 +547,7 @@ static void dt_build_model(void) {
     dt_set_keys("MENU", DT_KEY_DOWN, ref ? "CLEAR" : "BAND", DT_KEY_UP);
     M.keys[4] = M.uncal ? "CAL" : "SAVE";
     if (ref) {
-      static char title[12], lbl[24];
+      static char title[16], lbl[24];          // "COMPARE #65535"
       strcpy(title, "COMPARE #"); dt_fmt_uint(title + 9, ref->seq);
       M.title = title;
       strcpy(lbl, "was "); dt_saved_text(lbl + 4, ref);
@@ -868,7 +868,7 @@ static void dt_build_model(void) {
     else             dt_set_keys("BACK", "kHz", "MHz", NULL);
     break;
   case V_SAVED: {
-    static char lbl[DT_SAVED_MAX][12];
+    static char lbl[DT_SAVED_MAX][20];      // "#65535  GMRS/FRS": 16 and the end
     int n = dt_saved_count();
     M.screen = DT_SCR_LIST; M.title = "SAVED RESULTS";
     for (int i = 0; i < n; i++) {
@@ -886,7 +886,8 @@ static void dt_build_model(void) {
     M.note = n ? "COMPARE lays the saved curve under a live sweep of the same band. The newest 10 are kept."
                : "Nothing saved yet. In Antenna Check, press SAVE to keep a result to compare against later.";
     M.key_wide_last = 1;
-    if (n) dt_set_keys("MENU", U.del_armed ? "DELETE?" : "DELETE", "COMPARE", NULL);
+    // Armed: "CONFIRM", not "DELETE?": the key font (dt_font_bodyb) has no '?', which vanished
+    if (n) dt_set_keys("MENU", U.del_armed ? "CONFIRM" : "DELETE", "COMPARE", NULL);
     else   dt_set_keys("MENU", NULL, NULL, NULL);
     break;
   }
@@ -941,7 +942,13 @@ bool dt_ui_draw(uint16_t redraw) {
       DT_LOG("alive act%d v%d sweeps%u renders%u flushes%u", U.active, U.view, dt_dbg_sweeps, dt_dbg_renders, dt_dbg_flushes); } }
 #endif
   if (!U.active) return false;
-  if (redraw & REDRAW_PLOT) {            // a sweep finished
+  if ((redraw & REDRAW_PLOT) && !dt_sweep_fresh) {
+    // What is swept changed (update_frequencies() asks for REDRAW_PLOT too) and no sweep of
+    // it has completed: measured[] still holds the old one, so show nothing until it has
+    U.have = false; U.tune_have = 0;
+    U.dirty = true;
+  } else if (redraw & REDRAW_PLOT) {     // a sweep of what is on screen finished
+    dt_sweep_fresh = false;
     dt_analyze(&U.res);
     U.have = true;
     if (U.view == V_CHECK || U.view == V_CHART) U.dirty = true;
@@ -1108,6 +1115,31 @@ static uint8_t dt_cal_check(uint8_t step) {
   return 0;
 }
 
+#ifndef DT_V2
+// Where "This band only" saves; the preset ranges keep slots 0 to DT_CAL_PRESETS - 1. It used to
+// be DT_CAL_PRESETS + (band & 3), so 40m, 2m, 23cm and Airband shared one slot, and the first
+// band calibration usually replaced the stock calibration the import had just put there.
+// Now: the same range calibrated again goes back into its own slot; otherwise a free slot, then
+// a starter, then a band calibration made here; one brought in (imported or from the card) is
+// replaced only when nothing else is left.
+static int dt_band_only_slot(void) {
+  int free_id = -1, starter = -1, own = -1;
+  for (int id = DT_CAL_PRESETS; id < SAVEAREA_MAX; id++) {
+    const properties_t *p = get_properties(id);
+    if (!p || !(p->_cal_status & CALSTAT_APPLY)) { if (free_id < 0) free_id = id; continue; }
+    if (p->_cal_frequency0 == cal_frequency0 && p->_cal_frequency1 == cal_frequency1) return id;
+    if (p->_reserved == DT_CAL_STARTER) { if (starter < 0) starter = id; }
+    else if (p->_reserved != DT_CAL_IMPORTED && p->_reserved != DT_CAL_FROM_SD) {
+      if (own < 0 || id == DT_CAL_PRESETS + (dt_band & 3)) own = id;
+    }
+  }
+  if (free_id >= 0) return free_id;
+  if (starter >= 0) return starter;
+  if (own >= 0) return own;
+  return DT_CAL_PRESETS + (dt_band & 3);
+}
+#endif
+
 static void dt_cal_advance(void) {
   U.cal_warn = 0;
   U.cal_done |= 1 << U.cal_step;
@@ -1118,7 +1150,7 @@ static void dt_cal_advance(void) {
 #ifdef DT_V2
   int slot = U.cal_range < DT_CAL_PRESETS ? dt_cal_ranges[U.cal_range].slot : DT_CAL_BAND_SLOT;
 #else
-  int slot = U.cal_range < DT_CAL_PRESETS ? dt_cal_ranges[U.cal_range].slot : 3 + (dt_band & 3);
+  int slot = U.cal_range < DT_CAL_PRESETS ? dt_cal_ranges[U.cal_range].slot : dt_band_only_slot();
 #endif
   current_props._reserved = 0;               // a new calibration is never "imported"
   U.cal_save_bad = caldata_save(slot) != 0 || !caldata_verify(slot);

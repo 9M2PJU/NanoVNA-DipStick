@@ -10,7 +10,7 @@
 10_keypad_target 8ddd9b957b233468
 11_keypad_target_error b5acccb1b5ae0bcd
 12_check_mode_am 3799e0de42737904
-13_check_step_nocal 334f3d5ad1c98116
+13_check_step_nocal b1460ac36cfaa5be
 14_check_target_on_dip b219ed10c515fc33
 15_check_dip_below ef4d05243171edc8
 16_saved_list 0555ad5f006892c7
@@ -27,7 +27,7 @@
 27_nocal_to_setup 374f455f8bb5cb61
 28_check_23cm 9c2b04fae8a49a20
 29_poweron_40m 4a7d6af1e7cc4f48
-30_check_uncal 11084947564c48c4
+30_check_uncal 60c6f84c5598dc0d
 31_settings 67eb948dc91ea6f4
 32_settings_dfu_armed 2e1b07d9c8ed0e11
 33_about 2756664e1c2c0a72

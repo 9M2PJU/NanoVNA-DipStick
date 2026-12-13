@@ -1598,7 +1598,13 @@ static void dt_ui_input(void) {
 //------------------------------------------------------------------------------
 bool dt_ui_draw(uint16_t redraw) {
   if (!L.active) return false;
-  if (redraw & REDRAW_PLOT) {
+  if ((redraw & REDRAW_PLOT) && !dt_sweep_fresh) {
+    // What is swept changed (update_frequencies() asks for REDRAW_PLOT too) and no sweep of
+    // it has completed: measured[] still holds the old one, so show nothing until it has
+    L.have = false;
+    L.dirty = true;
+  } else if (redraw & REDRAW_PLOT) {
+    dt_sweep_fresh = false;
     if (L.view == LV_TUNE) {
       dt_tune_read(&L.tune_swr, &L.tune_r, &L.tune_x);
       if (L.tune_swr < 50.0f && (!L.tune_best || L.tune_swr < L.tune_best)) L.tune_best = L.tune_swr;

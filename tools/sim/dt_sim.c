@@ -158,14 +158,19 @@ static void set_trace_enable(int t, bool e) { trace[t].enabled = e; }
 static void plot_set_measure_mode(int m) { measure_mode = m; }
 static void request_to_redraw(int f) { (void)f; }
 static const properties_t *get_properties(int id) { return slot_used[id] ? &slots[id] : NULL; }
-static void set_sweep_points(int n) { sweep_points = n; }
+// As main.c: a sweep that completed is fresh until update_frequencies() changes what is swept.
+// set_sweep_frequency() and load_properties() always call it, set_sweep_points() when the count changes.
+static bool dt_sweep_fresh;
+static void set_sweep_points(int n) { if (n != sweep_points) dt_sweep_fresh = false; sweep_points = n; }
 static void set_sweep_frequency(int t, freq_t f) {
+  dt_sweep_fresh = false;
   if (t == ST_CW) { frequency0 = frequency1 = f; return; }
   if (t == ST_START) { frequency0 = f; if (frequency1 < f) frequency1 = f; }
   else { frequency1 = f; if (frequency0 > f) frequency0 = f; }
 }
 static int load_properties(int id) {
   const properties_t *p = &slots[id];
+  dt_sweep_fresh = false;
   cal_status = p->_cal_status; cal_frequency0 = p->_cal_frequency0; cal_frequency1 = p->_cal_frequency1;
   cal_sweep_points = p->_cal_sweep_points; frequency0 = p->_frequency0; frequency1 = p->_frequency1; sweep_points = p->_sweep_points;
   current_props._reserved = p->_reserved;
@@ -343,9 +348,32 @@ static void sim_flash_write(const void *buf) { memcpy(fake_flash, buf, DT_RESULT
 static int fails, shot_n;
 static const char *view_name[] = {"MENU", "CHECK", "MULTI", "GROUPS", "BANDS", "CAL_SETUP", "CAL_STEP", "CAL_DONE", "SETTINGS", "ABOUT", "SAVED", "TUNE", "KEYPAD", "CHART", "CABLE", "HELP", "CABLE_TBL", "COAXT", "ADV"};
 
+// Every soft-key label must be drawable in the key font (dt_screens.c soft_keys: dt_font_bodyb).
+// The fonts are subsets (tools/dtfont.py), and a character outside the subset has an empty glyph,
+// so it vanishes without a trace: "DELETE?" drew exactly as "DELETE".
+#include "dt_fonts.h"
+static void check_key_labels(void) {
+  static const char *reported[16]; static int n_reported;
+  for (int i = 0; i < 5 && M.keys[i]; i++) {
+    const char *s = M.keys[i];
+    if (s[0] == DT_KEY_DOWN[0] || s[0] == DT_KEY_UP[0]) continue;      // drawn as triangles
+    for (const unsigned char *c = (const unsigned char *)s; *c; c++) {
+      if (*c >= dt_font_bodyb.first && *c <= dt_font_bodyb.last && dt_font_bodyb.g[*c - dt_font_bodyb.first].adv) continue;
+      int seen = 0;
+      for (int j = 0; j < n_reported; j++) if (reported[j] == s) seen = 1;
+      if (!seen && n_reported < 16) {
+        reported[n_reported++] = s;
+        printf("  FAIL key \"%s\": the key font has no '%c', so it is not drawn\n", s, *c); fails++;
+      }
+      break;
+    }
+  }
+}
 static void loop_once(void) {           // one pass of the firmware's main loop
   sim_sweep();
+  dt_sweep_fresh = true;                 // main.c: the sweep completed
   if (!dt_ui_draw(REDRAW_PLOT)) {}
+  check_key_labels();
   sim_now += 300;
 }
 static void shot(const char *name) {
@@ -871,6 +899,15 @@ int main(int argc, char **argv) {
   keyl("MENU"); expect_view(V_MENU, M_CHECK);
   dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once();
 
+  printf("4g. A band step is not analysed with the old band's sweep\n");
+  expect("20m swept and analysed", U.have && dt_band == 5);
+  // One firmware pass: the 20m sweep completes, the band steps up in ui_process(), and
+  // draw_all() runs before any 17m sweep (main.c: sweep, ui_process, draw_all)
+  dt_sweep_fresh = true; dt_band_step(1); dt_ui_draw(REDRAW_PLOT);
+  expect("17m shows no result from the 20m sweep", dt_band == 6 && !U.have);
+  loop_once(); expect("17m's own sweep is analysed", U.have && U.res.f_dip >= frequency0 && U.res.f_dip <= frequency1);
+  dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once();
+
   printf("4f. Target SWR is the big number, best SWR in its own row\n");
   dt_build_model();
   expect("big number is the SWR at the 14.175 target, worse than the dip", M.t_swr > M.swr + 0.1f && fabsf(M.swr - 1.20f) < 0.02f);
@@ -905,8 +942,8 @@ int main(int argc, char **argv) {
   expect("only the newest 10 are kept", dt_saved_count() == 10 && DT_SAVED_AREA[0].seq == 2 && DT_SAVED_AREA[9].seq == 11);
   expect("new save is selected", U.view == V_SAVED && U.sel == 9);
   keyl("DELETE"); expect("DELETE asks first", U.del_armed && dt_saved_count() == 10);
-  dt_build_model(); expect("key reads DELETE?", !strcmp(M.keys[1], "DELETE?"));
-  keyl("DELETE?"); expect("second press deletes #11", dt_saved_count() == 9 && DT_SAVED_AREA[8].seq == 10 && U.sel == 8);
+  dt_build_model(); expect("key reads CONFIRM", !strcmp(M.keys[1], "CONFIRM"));
+  keyl("CONFIRM"); expect("second press deletes #11", dt_saved_count() == 9 && DT_SAVED_AREA[8].seq == 10 && U.sel == 8);
   keyl("DELETE"); jog(-1); expect("moving disarms DELETE", !U.del_armed);
   dt_go(V_SAVED, 0); push(); dt_build_model(); expect("compare from the list", U.view == V_CHECK && U.cmp_seq == 2 && M.ref_curve);
   keyl(DT_KEY_UP); expect("BAND up clears the compare", U.view == V_CHECK && dt_band == 6 && !U.cmp_seq);
@@ -948,6 +985,15 @@ int main(int argc, char **argv) {
   U.tune_f = 600000000; dt_tune_apply(); loop_once(); dt_build_model();
   expect("no calibration at 600 MHz: warned", U.tune_cal < 0 && M.uncal);
   shot("tune_uncal");
+  U.tune_f = 14050000; dt_tune_apply(); loop_once();
+  expect("back at 14.050 MHz: SWR 1.20", U.tune_have && fabsf(U.tune_swr - 1.20f) < 0.03f);
+  // One firmware pass: the 14.050 sweep completes, the jog steps to 14.150 in ui_process(),
+  // and draw_all() runs before the 14.150 sweep
+  dt_sweep_fresh = true; U.tune_f = 14150000; dt_tune_apply(); dt_ui_draw(REDRAW_PLOT);
+  expect("14.150 MHz is not given the 14.050 reading", !U.tune_have && U.tune_best == 0);
+  loop_once(); expect("its own reading follows (SWR 1.30), and best is that reading, not 1.20",
+                      U.tune_have && U.tune_swr > 1.25f && fabsf(U.tune_best - U.tune_swr) < 1e-4f);
+  U.tune_f = 600000000; dt_tune_apply(); loop_once();
   printf("4e. Typing a frequency\n");
   keyl("FREQ"); expect_view(V_KEYPAD, 0);
   dt_build_model(); expect("Tune's number pad: its own title, no RESET key", !U.kp_target && !strcmp(M.title, "ENTER FREQUENCY") && !M.keys[3]);
@@ -1031,7 +1077,7 @@ int main(int argc, char **argv) {
   expect_view(V_BANDS, 5); push(); expect("23cm has no preset cal: goes to This band only", U.view == V_CAL_SETUP && U.sel == 3);
   push(); expect("23cm cal sweeps 1210-1330 MHz", frequency0 == 1210000000U && frequency1 == 1330000000U);
   attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
-  expect("23cm calibrated into a band slot", U.view == V_CAL_DONE && slot_used[3 + (15 & 3)]);
+  expect("23cm calibrated into a band slot", U.view == V_CAL_DONE && dt_band_cal_slot(15) >= 3);
   attached = PART_ANTENNA; push(); expect("then Antenna Check on 23cm", U.view == V_CHECK && dt_band == 15);
   shot("check_23cm");
 
@@ -1565,6 +1611,65 @@ int main(int argc, char **argv) {
     }
     attached = PART_ANTENNA;
   }
+
+  printf("12. Numbers too long for their text buffers\n");
+  { char b[40];
+    dt_fmt_fixed(b, INFINITY, 2); expect("an infinite value is capped at 99999.00 (the cast was undefined)", !strcmp(b, "99999.00"));
+    dt_fmt_fixed(b, 1e7f, 1); expect("ten million ohms shows as 99999.0", !strcmp(b, "99999.0"));
+    dt_fmt_fixed(b, -1.236f, 2); expect("ordinary values are unchanged", !strcmp(b, "-1.24")); }
+  dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once();
+  for (int i = 0; i < sweep_points; i++) { measured[0][i][0] = 0.995f; measured[0][i][1] = 0; }   // both band edges unreadable,
+  measured[0][sweep_points / 2][0] = 0.2f;                                                          // one point a real load
+  dt_sweep_fresh = true; dt_ui_draw(REDRAW_PLOT); dt_build_model();
+  expect("Antenna Check with both band edges unreadable draws", M.swr_edge_lo > 99 && M.swr_edge_hi > 99);
+  dt_go(V_CHART, 0); U.chart = DT_CHART_SWR; loop_once();
+  { float complex z = 1e6f + 1e6f * I, g = (z - 50) / (z + 50);   // just short of an open, at 45 degrees
+    U.mk_set = 1; U.mk = 0; measured[0][0][0] = crealf(g); measured[0][0][1] = cimagf(g);
+    dt_build_model(); expect("chart marker at about a million ohms R and X", M.r > 1e5f && M.x > 1e5f);
+    dt_render(); U.mk_set = 0; }
+  memset(fake_flash, 0xFF, sizeof fake_flash);
+  attached = PART_LOAD;
+  dt_select_band(17); dt_band = 17; dt_go(V_CHECK, 0); loop_once(); int sa = dt_saved_add();
+  dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once(); int sb = dt_saved_add();
+  dt_go(V_SAVED, 0); dt_build_model();
+  expect("two results saved", sa >= 0 && sb >= 0 && M.n_items == 2);
+  expect("Saved Results row 1 reads \"#1  LoRa 868\"", !strcmp(M.items[0].label, "#1  LoRa 868"));
+  expect("row 2 reads \"#2  20m\"", !strcmp(M.items[1].label, "#2  20m"));
+  for (int i = 0; i < 98; i++) dt_saved_add();           // the number only grows: on to #100
+  dt_go(V_CHECK, 0); U.cmp_seq = 100; dt_build_model();
+  expect("COMPARE #100 fits its title", M.title && !strcmp(M.title, "COMPARE #100"));
+  U.cmp_seq = 0; attached = PART_ANTENNA;
+
+  printf("12b. DELETE in Saved Results asks before it deletes\n");
+  { int m = M_SAVED; dt_go(V_MENU, m); push(); expect_view(V_SAVED, -1);
+    int n0 = dt_saved_count();
+    keyl("DELETE"); dt_build_model();
+    expect("one tap: nothing deleted yet", dt_saved_count() == n0);
+    expect("...and the key now asks \"CONFIRM\"", M.keys[1] && !strcmp(M.keys[1], "CONFIRM"));
+    keyl("CONFIRM"); expect("a second tap deletes one", dt_saved_count() == n0 - 1); }
+  printf("20. This band only keeps the other calibrations\n");
+  { properties_t keep[SAVEAREA_MAX]; bool used[SAVEAREA_MAX];
+    memcpy(keep, slots, sizeof keep); memcpy(used, slot_used, sizeof used);
+    for (int i = 3; i < SAVEAREA_MAX; i++) slot_used[i] = false;
+    slots[6] = slots[0]; slots[6]._reserved = DT_CAL_IMPORTED;                 // what the stock import leaves
+    slots[6]._cal_frequency0 = 50000; slots[6]._cal_frequency1 = 900000000; slot_used[6] = true;
+    #define BAND_ONLY(b) (dt_select_band(b), dt_band = (b), dt_go(V_CAL_SETUP, 0), dt_build_model(), \
+                          dt_go(V_CAL_SETUP, M.n_items - 1), dt_select(), attached = PART_OPEN, push(), \
+                          attached = PART_SHORT, push(), attached = PART_LOAD, push())
+    #define OWN_SLOTS(b) ({ freq_t lo_, hi_; dt_view_range(b, &lo_, &hi_); int n_ = 0; \
+                          for (int i_ = 0; i_ < SAVEAREA_MAX; i_++) n_ += slot_used[i_] && slots[i_]._cal_frequency0 == lo_ && slots[i_]._cal_frequency1 == hi_; n_; })
+    BAND_ONLY(3);                                                              // 40m: was slot 3 + (3 & 3) = 6
+    expect("40m band calibration saved", U.view == V_CAL_DONE && OWN_SLOTS(3) == 1);
+    expect("the imported calibration is still there", slot_used[6] && slots[6]._reserved == DT_CAL_IMPORTED && slots[6]._cal_frequency1 == 900000000);
+    BAND_ONLY(11);                                                             // 2m: was slot 3 + (11 & 3) = 6 too
+    expect("2m band calibration saved", OWN_SLOTS(11) == 1);
+    expect("40m's is still there", OWN_SLOTS(3) == 1);
+    expect("and so is the imported one", slot_used[6] && slots[6]._reserved == DT_CAL_IMPORTED);
+    BAND_ONLY(3);
+    expect("calibrating 40m again replaces its own copy (one 40m slot)", OWN_SLOTS(3) == 1 && OWN_SLOTS(11) == 1);
+    #undef BAND_ONLY
+    #undef OWN_SLOTS
+    memcpy(slots, keep, sizeof keep); memcpy(slot_used, used, sizeof used); attached = PART_ANTENNA; }
   fails += golden_finish(argc, argv);
   printf("\n%s: %d failure(s)\n", fails ? "FAILED" : "ALL PASSED", fails);
   return fails != 0;
