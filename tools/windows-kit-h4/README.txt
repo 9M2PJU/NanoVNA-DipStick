@@ -1,0 +1,64 @@
+DipStick installer for Windows (4" NanoVNA-H4)
+==============================================
+
+For the 4" NanoVNA-H4 only. Not for the 2.8" NanoVNA-H, which has its own
+kit (DipStick Lite). install.bat checks which one is plugged in and stops if
+it is the wrong one.
+
+1. Unzip this whole folder somewhere, for example on your Desktop.
+   (Don't run it from inside the zip.)
+2. Double-click install.bat and follow the screen.
+   It backs up your H4 and installs DipStick.
+3. To go back to what was on your H4 before, double-click restore.bat.
+
+Windows may warn that the file is from the internet. Choose "More info", then
+"Run anyway". The scripts are plain text: open them in Notepad to see exactly
+what they do.
+
+
+If the H4 is not found
+----------------------
+Check first: the screen is dark (update mode), and the USB cable carries data
+(try another cable and another USB port).
+
+If it is still not found, Windows needs a driver for the H4's update mode:
+1. Put the H4 in update mode and plug it in.
+2. Download Zadig from https://zadig.akeo.ie/ and run it.
+3. Choose Options > List All Devices.
+4. Pick "STM32 BOOTLOADER" from the list.
+5. Make sure the box to the right of the green arrow says WinUSB.
+6. Click Install Driver (or Replace Driver) and wait for it to finish.
+7. Run install.bat again.
+
+
+If something goes wrong
+-----------------------
+You can't break the H4 this way: its update mode is built into the chip. Put it
+back in update mode and run install.bat (or restore.bat) again.
+
+The same steps done by hand are in the README, under Install:
+  https://github.com/HamRadioDude/NanoVNA-DipStick#install
+Help: open an issue at https://github.com/HamRadioDude/NanoVNA-DipStick/issues
+with your hardware version and what the window said.
+
+
+What is in this folder
+----------------------
+install.bat, restore.bat   The installer and the way back (plain text scripts).
+NanoVNA-H4_*.bin           DipStick for the H4.
+dfu-util.exe, libusb-1.0.dll
+                           dfu-util 0.11, the program that talks to the H4's
+                           update mode. Not part of DipStick: see below.
+dfu-util-COPYING.txt       The licence dfu-util comes under.
+
+dfu-util is free software under the GNU General Public License, version 2 or
+later, by the dfu-util developers. Source and binaries:
+  https://dfu-util.sourceforge.net/
+libusb is free software under the GNU Lesser General Public License, version
+2.1 or later. Source: https://libusb.info/
+They are included unchanged, from the official dfu-util 0.11 Windows binaries (64-bit).
+The archive they came from, dfu-util-0.11-binaries.tar.xz, has SHA-256
+6450de30a7dcd8d8c1273f43f0b153f054fd24d85f7f38296b1ad8edbd2ddb25
+so you can compare it with your own download from the dfu-util site.
+DipStick is free software under the GNU General Public License, version 3
+or later. Source: https://github.com/HamRadioDude/NanoVNA-DipStick
