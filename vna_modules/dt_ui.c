@@ -1477,7 +1477,13 @@ static void dt_back(void) {
     case V_GROUPS:    dt_go(dt_band >= 0 ? V_CHECK : V_MENU, 0); break;
     case V_BANDS:     dt_go(V_GROUPS, U.group); break;
     case V_CAL_SETUP: dt_go(V_MENU, M_CAL); break;
-    case V_CAL_STEP:  dt_go(V_CAL_SETUP, U.cal_range); break;
+    // An abandoned calibration: dt_cal_begin() cleared the one in use, so load the saved one
+    // again (as Lite does). Without this the menu said NEEDED and readings were uncalibrated
+    // until a band was opened, though the saved calibration was untouched.
+    case V_CAL_STEP:
+      if (dt_band >= 0) dt_select_band(dt_band);
+      else { int sl = dt_any_cal_slot(); if (sl >= 0) load_properties(sl); }
+      dt_go(V_CAL_SETUP, U.cal_range); break;
     case V_CAL_DONE:  dt_go(V_MENU, M_CHECK); break;
     case V_SETTINGS:  dt_go(V_MENU, M_SETTINGS); break;
     case V_ABOUT:     dt_go(V_SETTINGS, S_ABOUT); break;
