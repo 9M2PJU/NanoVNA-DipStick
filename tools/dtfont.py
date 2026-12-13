@@ -3,6 +3,7 @@
 fonts for the Dude Tested NanoVNA firmware.
 
 Output: dt_fonts.c / dt_fonts.h  (C tables used by vna_modules/dt_gfx.c)
+Dependencies: pillow (see tools/requirements.txt)
 
 Character codes: 0x20..0x7E ASCII, plus
   0x7F  Ohm sign   (from DejaVu Sans, Atkinson has none)
