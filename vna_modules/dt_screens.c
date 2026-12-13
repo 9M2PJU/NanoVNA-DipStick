@@ -422,9 +422,10 @@ static void build_check(const dt_model_t *m) {
   } else strcpy(b1, "none");
   row(y, rh, "2:1 WIDTH", ok ? dt_strdup(b1) : "-", T->text); y += rh;
   if (ok && m->band_hi > m->band_lo) {
-    char *p = m->swr_edge_lo < 100.0f ? dt_fmt_fixed(b1, m->swr_edge_lo, 2) : cat(b1, "HI");   // unreadable: HI
+    // "HI" from 10:1 up, as on the SWR rows: an open or shorted port gives a huge or infinite SWR
+    char *p = m->swr_edge_lo < 9.995f ? dt_fmt_fixed(b1, m->swr_edge_lo, 2) : cat(b1, "HI");
     p = cat(p, "  " MDOT "  ");
-    if (m->swr_edge_hi < 100.0f) dt_fmt_fixed(p, m->swr_edge_hi, 2); else cat(p, "HI");
+    if (m->swr_edge_hi < 9.995f) dt_fmt_fixed(p, m->swr_edge_hi, 2); else cat(p, "HI");
     row(y, rh, "BAND EDGES", dt_strdup(b1), T->text);
   } else row(y, rh, "BAND EDGES", "-", T->text);
   y += rh;
