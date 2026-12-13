@@ -696,7 +696,7 @@ static void build_cal_step(const dt_model_t *m) {
                   : "Put the OPEN back on PORT 1 and press REDO OPEN.";
     } else if (warn == 5) {                          // the OPEN and SHORT steps measured the same part
       dt_text(60, y + 12, &dt_font_big, T->warn, DT_LEFT, "OPEN and SHORT match");
-      msg = "The same part was on PORT 1 for both. Put the OPEN on PORT 1 and press REDO OPEN.";
+      msg = "One of them was the wrong part. Put the OPEN on PORT 1 and press REDO OPEN.";   // two lines: three ran over the frame
     } else {
       p = cat(b, "That reads like ");
       p = cat(p, warn == 1 ? "an OPEN" : warn == 2 ? "a SHORT" : "a LOAD");
