@@ -147,7 +147,10 @@ Nobody on the project owns one, so it was built from the maker's published sourc
 On the first day it ran on six units, hardware 2.3, 3.1 and 3.2: calibration, a 50 ohm
 load, and antennas compared against a RigExpert, another NanoVNA and the stock firmware
 (tested by bazatheman0, rioent, R1ch1e-Lee, N7SIX, Flying-Pit and dylanmc, issue #52).
-Hardware 2.2 has not been tried. There is no USB link to PC programs yet.
+Since then one owner has reported hardware 2.2 working as well (viamarit).
+**Not working yet:** hardware 3.1 units whose bootloader says v2.0.1 and asks for `update2.bin`.
+Two owners got a black screen on those (issue #52), so check the bootloader version before
+installing. There is no USB link to PC programs yet.
 
 Install it like the F V2 build: rename the file to `update.bin`, hold the middle key while
 switching on, copy it to the drive that appears. Details and how to go back to stock:
