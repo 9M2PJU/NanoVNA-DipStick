@@ -66,6 +66,17 @@ jobs:
           ./dt_sim_fv2 | tee sim_fv2.log
           grep -q "ALL PASSED" sim_fv2.log
 
+      - name: Run the simulator tests for the NanoVNA-F V2 Rev.C port (DT_FV2_REVC)
+        working-directory: tools/sim
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+        run: |
+          gcc -O1 -g -w -fsanitize=address,undefined -fno-sanitize=object-size -fno-sanitize-recover=undefined -DDT_V2 -DDT_FV2 -DDT_FV2_REVC -DDT_SCALE2=3 -I../.. -I../../vna_modules -I../../NANOVNA_F_V2 -o dt_sim_fv2_revc dt_sim.c \
+              ../../vna_modules/dt_screens.c ../../vna_modules/dt_gfx.c ../../NANOVNA_F_V2/dt_fonts_x15.c -lm
+          mkdir -p out
+          ./dt_sim_fv2_revc | tee sim_fv2_revc.log
+          grep -q "ALL PASSED" sim_fv2_revc.log
+
       - name: Run the DipStick Lite simulator tests
         working-directory: tools/sim
         env:
@@ -100,6 +111,18 @@ jobs:
 
       - name: Build DipStick Lite debug image (dtlog, dtstack)
         run: make -j"$(nproc)" TARGET=F072 DT_DEBUG=1 BUILDDIR=build_dbg
+
+      - name: Build NanoVNA-F V2 (Rev.D, Rev.C), F V3, and NanoVNA-F firmware
+        run: |
+          make -C NANOVNA_F_V2 clean all
+          echo "- F V2 Rev.D: $(stat -c %s NANOVNA_F_V2/build/NanoVNA-FV2_DipStick-*.bin) bytes" >> "$GITHUB_STEP_SUMMARY"
+          make -C NANOVNA_F_V2 clean all REVC=1
+          echo "- F V2 Rev.C: $(stat -c %s NANOVNA_F_V2/build/NanoVNA-FV2-RevC_DipStick-*.bin) bytes" >> "$GITHUB_STEP_SUMMARY"
+          make -C NANOVNA_F_V2 clean all V3=1
+          echo "- F V3: $(stat -c %s NANOVNA_F_V2/build/NanoVNA-FV3_DipStick-*.bin) bytes" >> "$GITHUB_STEP_SUMMARY"
+          make -C NANOVNA_F clean all dipstick
+          echo "- F check: $(stat -c %s NANOVNA_F/build/NanoVNA-F_DipStick-check-*.bin) bytes" >> "$GITHUB_STEP_SUMMARY"
+          echo "- F DipStick: $(stat -c %s NANOVNA_F/build/NanoVNA-F_DipStick-V*.bin) bytes" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the firmware and screenshots
         uses: actions/upload-artifact@v4
