@@ -36,4 +36,4 @@ Have this unit? Run any of these checks and reply with a short report. "All pass
 
 ---
 
-<!-- Maintainer: tick a line when a real unit has passed it, and link the report. To skip one, write "Skipped:" and why. After a new test build, untick the lines it could affect. -->
+<!-- Maintainer: tick a line when two real units have passed it, and link both reports. To skip one, write "Skipped:" and why. After a new test build, untick the lines it could affect. -->

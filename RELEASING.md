@@ -12,8 +12,8 @@ knows whether the build was fine or simply never tried.
    real unit yet.
 2. **Testing.** Anyone with the hardware runs the checks in that issue, or just
    some of them, and replies there with a short report.
-3. **Ticking off.** The maintainer ticks each line that has passed and adds a
-   link to the report.
+3. **Ticking off.** The maintainer ticks each line once two units have passed
+   it, and links both reports.
 4. **Release.** When the list is done (see below), the version is released and
    the issue is closed.
 
@@ -46,7 +46,7 @@ Please don't open a new issue just to say a build works.
 
 ## When a version is ready
 
-- Every line is ticked, with a link to a report from a **real unit**. The
+- Every line is ticked, with links to reports from **two real units**. The
   simulator does not count here.
 - Every file in the release has passed the checks listed for each file.
 - No failure is still open that the maintainer considers blocking.
