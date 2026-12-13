@@ -2,7 +2,7 @@
 """Generate vna_modules/dt_qr.c: the About screen's QR codes as 1-bit bitmaps.
 
 Each code is stored row by row, one bit per module, most significant bit first,
-each row padded to whole bytes. Needs the segno package (pip install segno).
+each row padded to whole bytes. Needs the segno package (see tools/requirements.txt).
 
 Usage: python3 tools/dtqr.py > vna_modules/dt_qr.c
 """

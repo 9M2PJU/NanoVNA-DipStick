@@ -1,0 +1,5 @@
+# Optional developer tooling dependencies for offline asset generation (Python >=3.11).
+# tools/check_argf.py uses the Python standard library only.
+# Install with: pip3 install -r tools/requirements.txt
+pillow>=13.0,<14  # tools/dtfont.py (font bitmap generator)
+segno>=1.6,<2     # tools/dtqr.py (QR code bitmap generator)
