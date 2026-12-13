@@ -15,7 +15,7 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install the ARM toolchain
         run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi
@@ -125,7 +125,7 @@ jobs:
           echo "- F DipStick: $(stat -c %s NANOVNA_F/build/NanoVNA-F_DipStick-V*.bin) bytes" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the firmware and screenshots
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: firmware-and-screens
           path: |
