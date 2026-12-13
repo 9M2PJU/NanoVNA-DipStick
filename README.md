@@ -76,6 +76,7 @@ velocity factor. Handy for odd or home-made transmission lines.
 
 - **Install:** new to this? Follow the [step-by-step guide](INSTALL-Lite.md). In short, the same way as on the H4 (below), with `NanoVNA-H_DipStick-Lite-x.y.bin`.
   From the stock firmware, update (DFU) mode is under CONFIG → EXPERT SETTINGS → DFU.
+  **On Windows the easiest way is the Windows kit** on the [Lite 0.16 release](../../releases/tag/lite-0.16): unzip it and double-click `install.bat`.
   **Use dfu-util on the H.** Many H units show *NVM size 64 KB* in
   STM32CubeProgrammer even though they have the full 128 KB, and
   STM32CubeProgrammer won't write a file bigger than the size it shows. dfu-util

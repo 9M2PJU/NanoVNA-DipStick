@@ -16,6 +16,22 @@ is fake. The tool in this guide, dfu-util, doesn't have that problem.
 
 ---
 
+## On Windows? There is a shortcut
+
+The Lite 0.16 release has a **Windows kit**: one zip with DipStick Lite,
+dfu-util and two scripts. Unzip it, double-click `install.bat` and follow the
+window. It checks that the unit is a 2.8" H, backs it up, installs, and tells
+you if anything went wrong. `restore.bat` puts your backup back.
+
+Download `DipStick-Lite-0.16-Windows-kit.zip` from the
+[Lite 0.16 release](../../releases/tag/lite-0.16).
+
+If the kit can't find the H, Windows needs a driver first: see the Zadig steps
+under **Step 4** below. The rest of this guide is the same thing done by hand,
+and is the way to go on a Mac or Linux.
+
+---
+
 ## What you need
 
 - The H, charged.
