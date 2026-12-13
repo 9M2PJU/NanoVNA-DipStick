@@ -13,5 +13,8 @@ run() {   # name, extra gcc args...
   echo "== test_$name"; "$T/$name" | tail -n 2
 }
 run chprintf
+# Generator band tables: the H4's (F303) and the H/Lite's
+run si5351 -DNANOVNA_F303 -Itools/sim/stub -I. -Ivna_modules
+run si5351 -Itools/sim/stub -I. -Ivna_modules
 python3 tools/check_argf.py
 python3 tools/check_argf.py SMITH=1
