@@ -234,5 +234,6 @@ and serial numbers.
 ## Can I help?
 
 Yes. Testing pre-releases on your unit is the most useful thing, above all on
-hardware we don't own. Code is welcome too: see
+hardware we don't own. [RELEASING.md](RELEASING.md) has the checks and how to
+report them, including when everything works. Code is welcome too: see
 [CONTRIBUTING.md](CONTRIBUTING.md).

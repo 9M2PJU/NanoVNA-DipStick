@@ -18,9 +18,13 @@ Use the **Bug report** form under Issues. The most useful details:
 Please keep personal details (addresses, phone numbers, serial numbers) out of
 issues: they are public.
 
+## Testing a build
+
 Many of the builds are tested by the people who own the hardware. If you try a
-pre-release, a short "works on my 4.4_ZK" in its issue is as useful as a bug
-report.
+pre-release, reply in its **Release test** issue, which the release notes link
+to. "All pass" with the file name and your hardware version is as useful as a
+bug report. The checks, a form to copy, and what a version needs before it is
+released are in [RELEASING.md](RELEASING.md).
 
 ## Sending code
 
