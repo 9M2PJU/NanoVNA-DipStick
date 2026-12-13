@@ -12,8 +12,8 @@ knows whether the build was fine or simply never tried.
    real unit yet.
 2. **Testing.** Anyone with the hardware runs the checks in that issue, or just
    some of them, and replies there with a short report.
-3. **Ticking off.** The maintainer ticks each line that has passed and adds a
-   link to the report.
+3. **Ticking off.** The maintainer links each report next to the lines it
+   passed, and ticks a line once three different units have passed it.
 4. **Release.** When the list is done (see below), the version is released and
    the issue is closed.
 
@@ -46,15 +46,17 @@ Please don't open a new issue just to say a build works.
 
 ## When a version is ready
 
-- Every line is ticked, with a link to a report from a **real unit**. The
-  simulator does not count here.
-- Every file in the release has passed the checks listed for each file.
+- **Three different units** have passed every line, with a link to each report.
+  Only real units count, not the simulator.
+- If the release has more than one file, the three units can be spread across
+  them, but at least one has run each file through the checks listed for it.
 - No failure is still open that the maintainer considers blocking.
 - The release is built from the same source as the last test build.
 
-**Skipping a line.** Sometimes nobody has the hardware or the cable. The
-maintainer can skip a line by writing "Skipped:" and the reason next to it. The
-release notes then list it under "Not run on a unit in this version".
+**Skipping a line.** Sometimes too few people have the hardware or the cable.
+The maintainer can skip a line, or accept fewer units, by writing "Skipped:" or
+"Accepted on one unit:" and the reason next to it. The release notes then say
+so, for example under "Not run on a unit in this version".
 
 **After a new test build.** Untick only the lines the new changes could affect,
 and say which ones in a comment. Earlier passes still count for the rest.
@@ -66,7 +68,7 @@ and say which ones in a comment. Earlier passes still count for the rest.
 - [ ] Publish the test build as a pre-release, with the SHA-256 of each file
 - [ ] Open a Release test issue from the template and add a line for each change
 - [ ] Link the issue from the release notes
-- [ ] Tick lines as reports come in, and link each report
+- [ ] Link each report next to the lines it passed, and tick a line at three units
 - [ ] When the list is done, tag and publish the release
 - [ ] Name the testers in the release notes, and list any skipped lines
 - [ ] Update "Current version" in the README, and close the issue
