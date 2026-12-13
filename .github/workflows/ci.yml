@@ -30,7 +30,7 @@ jobs:
           ram=$(( heap - 0x20000000 ))
           bin=$(stat -c %s build/H4.bin)
           echo "### Size" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Firmware: $bin bytes (limit 186368, before the calibration area)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Firmware: $bin bytes (limit 145408: stock calibration slot 0; the linker checks it)" >> "$GITHUB_STEP_SUMMARY"
           echo "- Fixed RAM: $ram bytes (limit 32768, guaranteed on 128 KB-reporting H4s)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run the simulator tests
