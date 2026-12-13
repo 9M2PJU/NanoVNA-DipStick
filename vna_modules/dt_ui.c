@@ -235,6 +235,11 @@ static int8_t dt_battery_pct(void) {
 static bool dt_cal_ok(void) { return (cal_status & CALSTAT_APPLY) != 0; }
 // For the status bar: 1 calibrated, 2 a built-in starter (approximate), 0 none
 static int dt_cal_state(void) { return !dt_cal_ok() ? 0 : current_props._reserved == DT_CAL_STARTER ? 2 : 1; }
+// The same for a saved slot (-1: none)
+static int dt_slot_state(int slot) {
+  const properties_t *p = slot >= 0 ? get_properties(slot) : NULL;
+  return !p || !(p->_cal_status & CALSTAT_APPLY) ? 0 : p->_reserved == DT_CAL_STARTER ? 2 : 1;
+}
 // Any calibration made on this unit (not a built-in starter)?
 static bool dt_own_cal(void) {
   for (int id = 0; id < SAVEAREA_MAX; id++) {
@@ -562,7 +567,7 @@ static void dt_build_model(void) {
       M.f_dip = U.res.f_dip; M.bw = U.res.bw_hi - U.res.bw_lo;
       dt_at_freq(M.target, &M.t_swr, &M.t_r, &M.t_x);
       // Stars rate the SWR at the target: that's where you'll operate
-      if ((U.res.flags & DTM_VALID) && !(U.res.flags & DTM_OPEN) && !M.uncal) M.stars = dt_stars(M.t_swr);   // no stars for rough readings
+      if ((U.res.flags & DTM_VALID) && !(U.res.flags & DTM_OPEN) && !M.uncal && M.cal != 2) M.stars = dt_stars(M.t_swr);   // no stars for rough readings (none or a starter)
       if (M.band_hi > M.band_lo) { M.swr_edge_lo = dt_swr_at_freq(M.band_lo); M.swr_edge_hi = dt_swr_at_freq(M.band_hi); }
       int n = sweep_points < DT_CURVE_MAX ? sweep_points : DT_CURVE_MAX;
       for (int i = 0; i < n; i++) M.curve[i] = dt_swr_point(i * (sweep_points - 1) / (n - 1));
@@ -623,7 +628,7 @@ static void dt_build_model(void) {
     break;
   }
   case V_CAL_SETUP:
-    M.screen = DT_SCR_LIST; M.title = "CALIBRATE"; M.cal = dt_cal_ok();
+    M.screen = DT_SCR_LIST; M.title = "CALIBRATE"; M.cal = dt_cal_state();
     for (int i = 0; i < DT_CAL_PRESETS; i++) M.items[i].value = dt_cal_ranges[i].span;
     M.items[0].label = "HF all bands"; M.items[1].label = "VHF / UHF"; M.items[2].label = "LoRa / 33cm";
 #ifdef DT_V2
@@ -732,7 +737,7 @@ static void dt_build_model(void) {
     break;
   case V_TUNE:
     M.screen = DT_SCR_TUNE; M.title = "TUNE";
-    M.cal = U.tune_cal >= 0;
+    M.cal = dt_slot_state(U.tune_cal);             // STARTER when the slot in use is one
     M.uncal = U.tune_cal < 0;
     for (int b = 0; b < DT_BAND_COUNT; b++)
       if (U.tune_f >= dt_band_lo(b) && U.tune_f <= dt_band_hi(b)) { M.band = dt_bands[b].name; break; }
@@ -741,7 +746,7 @@ static void dt_build_model(void) {
       M.flags = DTM_VALID | (U.tune_swr > 50.0f || U.tune_swr != U.tune_swr ? DTM_OPEN : 0);
       M.swr = U.tune_swr; M.r = U.tune_r; M.x = U.tune_x;
       M.tune_best = U.tune_best;
-      if (!(M.flags & DTM_OPEN) && !M.uncal) M.stars = dt_stars(U.tune_swr);
+      if (!(M.flags & DTM_OPEN) && !M.uncal && M.cal != 2) M.stars = dt_stars(U.tune_swr);
     }
     dt_set_keys("MENU", "STEP", "\x81", "+");
     M.keys[4] = "FREQ";
@@ -790,7 +795,8 @@ static void dt_build_model(void) {
     const char *cname = dt_coax[ci].name;
     if (!U.cab_pick && !U.vf_edit && dt_vf_on()) { vf = dt_vf_hh() / 100.0f; cname = "Custom"; }
     M.screen = DT_SCR_CABLE; M.title = U.vf_edit ? "CUSTOM VF" : "CABLE CHECK";
-    M.cal = dt_any_cal_slot() >= 0;
+    { int cs = dt_cal_slot_for(3000000, 28000000);   // the HF calibration Cable Check measures with
+      M.cal = dt_slot_state(cs >= 0 ? cs : dt_any_cal_slot()); }
     M.cab_busy = U.cab_busy; M.cab_nocal = U.cab_nocal;
     M.cab_flags = U.cab.flags;
     M.cab_len = DT_C_MPS * vf * U.cab.delay / 2;

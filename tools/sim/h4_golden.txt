@@ -1,6 +1,6 @@
 01_menu_first_run dd7e34867a0344a2
-02_check_starter 1e0f39a4b09ecda8
-03_cal_setup c41079354d8bed77
+02_check_starter 70e647ff04cea2bc
+03_cal_setup 7d44e95d968bf55e
 04_cal_open 2731c9d70aff41b3
 05_cal_wrong_part 900bf42ee4937e32
 06_cal_done 146867b8322a0c34
