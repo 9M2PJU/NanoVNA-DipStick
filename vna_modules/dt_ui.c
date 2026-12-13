@@ -1460,9 +1460,12 @@ static void dt_cx_use_vf(void) {
   dt_go(V_CABLE, 0);
 }
 
+static void dt_open_check(void);
 static void dt_back(void) {
   switch (U.view) {
-    case V_MENU:      dt_go(V_CHECK, 0); break;
+    // Through dt_open_check(): Calibrate (or a band sent there for want of one) leaves another
+    // range swept, and Antenna Check must not show it under this band's name
+    case V_MENU:      if (dt_band >= 0) dt_open_check(); break;
     case V_CHECK:     dt_go(V_MENU, M_CHECK); break;
     case V_MULTI:     dt_go(V_MENU, M_MULTI); break;
     case V_GROUPS:    dt_go(dt_band >= 0 ? V_CHECK : V_MENU, 0); break;
