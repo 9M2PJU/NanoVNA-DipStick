@@ -83,6 +83,9 @@ jobs:
           gcc -O1 -w -DNANOVNA_F303 -Istub -I../.. -I../../vna_modules -o storage_test_h4 storage_test.c -lm
           ./storage_test
           ./storage_test_h4
+          gcc -O1 -w -DNANOVNA_F303 -Istub -I../.. -I../../vna_modules -ffunction-sections -fdata-sections -Wl,--gc-sections \
+              -o import_test import_test.c -lm
+          ./import_test
 
       - name: Host unit tests (DSP, printf, analyzer) and ARG_F check
         run: tools/host_tests.sh
