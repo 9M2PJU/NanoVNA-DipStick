@@ -10,9 +10,11 @@ echo   DipStick installer for the 4" NanoVNA-H4
 echo  ==========================================================
 echo.
 echo   This puts DipStick on your NanoVNA-H4. It makes a backup
-echo   of what is on it now first, so you can always go back.
+echo   of what is on it now first, so you can go back.
 echo.
 echo   For the 4" NanoVNA-H4 only. Not for the 2.8" NanoVNA-H.
+echo.
+echo   Free software with no warranty. You install it at your own risk.
 echo.
 
 if not exist "dfu-util.exe" (

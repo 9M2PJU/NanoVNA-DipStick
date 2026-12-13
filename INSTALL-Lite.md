@@ -6,8 +6,10 @@ This guide is for the **2.8" NanoVNA-H** only. For the 4" H4, see the
 You don't need to have used a command line before. Each step says what you
 should see before you go on. It takes about 15 minutes the first time.
 
-**You can't break the H this way.** Its update mode is built into the chip and
-can't be erased, so if anything goes wrong you can always flash it again.
+**If it goes wrong, it can normally be fixed.** The H's update mode is built into
+the chip and isn't erased by this, so a failed install can normally be flashed
+again. DipStick is free software with no warranty, and you install it at your
+own risk.
 
 **Why not STM32CubeProgrammer?** Many H units show *NVM size 64 KB* in
 STM32CubeProgrammer even though they have the full 128 KB, and then it refuses

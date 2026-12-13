@@ -5,6 +5,8 @@ For the 4" NanoVNA-H4 only. Not for the 2.8" NanoVNA-H, which has its own
 kit (DipStick Lite). install.bat checks which one is plugged in and stops if
 it is the wrong one.
 
+DipStick is free software with no warranty. You install it at your own risk.
+
 1. Unzip this whole folder somewhere, for example on your Desktop.
    (Don't run it from inside the zip.)
 2. Double-click install.bat and follow the screen.
@@ -33,8 +35,9 @@ If it is still not found, Windows needs a driver for the H4's update mode:
 
 If something goes wrong
 -----------------------
-You can't break the H4 this way: its update mode is built into the chip. Put it
-back in update mode and run install.bat (or restore.bat) again.
+Update mode is built into the chip and is not erased by this, so a failed
+install can normally be flashed again: put the H4 back in update mode and run
+install.bat (or restore.bat) again. There is still no warranty.
 
 The same steps done by hand are in the README, under Install:
   https://github.com/HamRadioDude/NanoVNA-DipStick#install
