@@ -60,16 +60,18 @@ uint32_t cpu_hz = 8000000;
  * can never show. The 3.2 board also has a different processor (its ID reads 410FC24x, a Cortex-M4,
  * where the 3.1 reads 411FC231), and that is how the two are told apart here.
  *
- * There are no interrupts in this build, so the two contacts are sampled wherever the firmware waits
- * (delay_ms) and whenever the keys are read. A turn is counted when both contacts are back at rest
+ * Up to test 4 the two contacts were sampled only where the firmware waits and where the keys are
+ * read, and owners found that a fast spin lost steps (a sweep or a redraw leaves long gaps). Now
+ * the SysTick interrupt samples them once a millisecond, on hardware 3.2 only: every other board
+ * runs with interrupts off, as before. A turn is counted when both contacts are back at rest
  * after at least half a cycle one way, and is handed on as a short press of the left or right key,
  * which is what the screens already understand. */
 #define SCB_CPUID_F1 REG(0xE000ED00)
 static uint8_t  enc_on, enc_prev = 3, enc_vkey;
-static int8_t   enc_acc, enc_pending;
+static int8_t   enc_acc;
+static volatile int8_t enc_pending;                  /* written by the interrupt and by buttons() */
 static uint32_t enc_t;
 static void enc_sample(void) {
-  if (!enc_on) return;
   uint32_t idr = G_IDR(GPIOC);
   uint8_t cur = (uint8_t)((((idr >> 7) & 1) << 1) | ((idr >> 9) & 1));     /* 3 = both contacts open */
   if (cur == enc_prev) return;
@@ -82,15 +84,13 @@ static void enc_sample(void) {
     enc_acc = 0;
   }
 }
-#define ENC_SAMPLE() enc_sample()
-#else
-#define ENC_SAMPLE() ((void)0)
+void SysTick_Handler(void) { enc_sample(); }         /* its vector is in startup.c; enabled for hardware 3.2 only */
 #endif
 
 void delay_ms(uint32_t ms) {
   while (ms--) {                      /* SysTick wraps once per millisecond; poll its flag */
     SYST_CVR = 0;
-    while (!(SYST_CSR & (1u << 16))) { ENC_SAMPLE(); }
+    while (!(SYST_CSR & (1u << 16))) {}
     IWDG_KR = 0xAAAA;                 /* feed the watchdog in case the bootloader started it */
   }
 }
@@ -213,6 +213,10 @@ void hw_gpio_init(void) {
   if ((SCB_CPUID_F1 & 0xFFF0u) == 0xC240u) {          /* hardware 3.2: encoder contacts to ground, pulled up */
     PIN_HI(GPIOC, 7); PIN_HI(GPIOC, 9);
     enc_on = 1;
+    delay_ms(2);                                       /* let the pull-ups settle before the first sample */
+    enc_prev = (uint8_t)((((G_IDR(GPIOC) >> 7) & 1) << 1) | ((G_IDR(GPIOC) >> 9) & 1));
+    SYST_CSR |= 2;                                     /* SysTick interrupt: once a millisecond */
+    __asm volatile ("cpsie i");                        /* main() cleared every other interrupt source */
   }
 #endif
   /* Touch chip select PD6 and flash chip select PE1: both idle (high) */
@@ -224,11 +228,12 @@ int buttons(void) {
   uint32_t idr = G_IDR(GPIOC);
 #ifdef DT_F1
   if (enc_on) {                                       /* a counted turn becomes a 40 ms key press, then 40 ms apart */
-    enc_sample();
     uint32_t t = now_ms();
     if (enc_vkey) { if (t - enc_t >= 40) { enc_vkey = 0; enc_t = t; } }
     else if (enc_pending && t - enc_t >= 40) {
+      __asm volatile ("cpsid i");                      /* the interrupt changes enc_pending too */
       if (enc_pending > 0) { enc_vkey = BTN_RIGHT; enc_pending--; } else { enc_vkey = BTN_LEFT; enc_pending++; }
+      __asm volatile ("cpsie i");
       enc_t = t;
     }
     return ((idr >> 8) & 1 ? BTN_MID : 0) | enc_vkey;

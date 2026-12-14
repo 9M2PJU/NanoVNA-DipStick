@@ -23,8 +23,19 @@ __attribute__((naked)) void Default_Handler(void) {
 #else
 void Default_Handler(void) { for (;;) {} }
 #endif
+#ifdef DT_F1                      /* original NanoVNA-F: SysTick reads the knob on hardware 3.2 (hw.c) */
+void SysTick_Handler(void);
+__attribute__((section(".isr_vector"), used))
+const void *const vectors[16 + 60] = {
+  &_estack, (void *)Reset_Handler,
+  [2 ... 14] = (void *)Default_Handler,
+  [15] = (void *)SysTick_Handler,
+  [16 ... 75] = (void *)Default_Handler,
+};
+#else
 __attribute__((section(".isr_vector"), used))
 const void *const vectors[16 + 60] = {
   &_estack, (void *)Reset_Handler,
   [2 ... 75] = (void *)Default_Handler,
 };
+#endif
