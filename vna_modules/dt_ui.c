@@ -641,8 +641,8 @@ static void dt_build_model(void) {
     M.n_items = DT_CAL_PRESETS;
     if (dt_band >= 0) { M.items[DT_CAL_PRESETS].label = "This band only"; M.items[DT_CAL_PRESETS].value = dt_bands[dt_band].name; M.n_items = DT_CAL_PRESETS + 1; }
     M.note = "You need the OPEN, SHORT and LOAD from the kit. Takes about a minute, and every band in the range is then ready to measure.";
-    if (U.cal_armed && U.sel == DT_CAL_PRESETS) {    // dt_cal_start(): another band uses the calibration it would replace
-      M.items[DT_CAL_PRESETS].value = "press again"; M.items[DT_CAL_PRESETS].value_warn = 1;
+    if (U.cal_armed) {                             // dt_cal_start(): another band uses the calibration it would replace
+      M.items[U.sel].value = "press again"; M.items[U.sel].value_warn = 1;
       M.note = dt_cal_warn;
     }
     dt_set_keys("MENU", "UP", "DOWN", "START");
@@ -983,7 +983,8 @@ bool dt_ui_draw(uint16_t redraw) {
 //------------------------------------------------------------------------------
 //------------------------------------------------------------------------------
 // Built-in starter calibrations: a range with no calibration at all gets one in
-// its preset slot (only if that slot is free). Calibrating the range replaces it.
+// its preset slot, or in the first free slot when that one is taken. Calibrating
+// the range replaces it.
 //------------------------------------------------------------------------------
 #ifndef DT_V2
 #include "dt_starter.c"
@@ -995,7 +996,13 @@ static void dt_install_starters(void) {
     const properties_t *p = get_properties(s->slot);
     // A starter from DT-1.02 or earlier had OPEN and SHORT swapped: replace it
     bool stale = p && p->_reserved == DT_CAL_STARTER && p->_cal_data[CAL_SHORT][0][0] != s->e[2][0][0];
-    if (!stale && (dt_cal_slot_for(s->f0, s->f1) >= 0 || p != NULL)) continue;
+    if (!stale && dt_cal_slot_for(s->f0, s->f1) >= 0) continue;
+    int slot = s->slot;
+    if (p && !stale) {                             // its preset slot is taken: the first free one
+      slot = -1;
+      for (int id = 0; id < SAVEAREA_MAX && slot < 0; id++) if (!get_properties(id)) slot = id;
+      if (slot < 0) continue;
+    }
     cal_frequency0 = s->f0;
     cal_frequency1 = s->f1;
     cal_sweep_points = DT_STARTER_POINTS;
@@ -1006,8 +1013,8 @@ static void dt_install_starters(void) {
       cal_data[CAL_ISOLN][i][0] = 0; cal_data[CAL_ISOLN][i][1] = 0;   // EX
     }
     current_props._reserved = DT_CAL_STARTER;
-    caldata_save(s->slot);
-    DT_LOG("starter cal -> slot %d", s->slot);
+    caldata_save(slot);
+    DT_LOG("starter cal -> slot %d", slot);
     any = true;
   }
   if (any) { int sl = dt_any_cal_slot(); if (sl >= 0) load_properties(sl); }
@@ -1132,22 +1139,30 @@ static uint8_t dt_cal_check(uint8_t step) {
 // calibrations has every band slot imported, so each band calibration replaced the one before.
 // Now: the same range calibrated again goes back into its own slot; otherwise a free slot, then
 // a starter, then one brought in (imported or from the card), the narrowest first so a wide
-// factory calibration goes last, then a band calibration made here, the old fixed slot first.
+// factory calibration goes last. When every band slot holds a band calibration made here, a
+// preset's slot comes next if its brought-in calibration is used by no band: one that ranks above
+// it covers its whole range (a calibration made here always does). Calibrating that preset asks
+// first (dt_cal_start). Last, a band calibration made here, the old fixed slot first.
 _Static_assert(SAVEAREA_MAX > DT_CAL_PRESETS, "a slot for This band only");
 static bool dt_cal_brought(const properties_t *p) { return p->_reserved == DT_CAL_IMPORTED || p->_reserved == DT_CAL_FROM_SD; }
 static int dt_band_only_slot(freq_t lo, freq_t hi) {
-  int free_id = -1, starter = -1, brought = -1, own = -1;
+  int free_id = -1, starter = -1, brought = -1, unused = -1, own = -1;
   freq_t span = 0;
-  for (int id = DT_CAL_PRESETS; id < SAVEAREA_MAX; id++) {
+  for (int id = 0; id < SAVEAREA_MAX; id++) {
     const properties_t *p = get_properties(id);
-    if (!p || !(p->_cal_status & CALSTAT_APPLY)) { if (free_id < 0) free_id = id; continue; }
-    if (p->_cal_frequency0 == lo && p->_cal_frequency1 == hi) return id;
+    bool cal = p && (p->_cal_status & CALSTAT_APPLY);
+    if (cal && p->_cal_frequency0 == lo && p->_cal_frequency1 == hi) return id;
+    if (id < DT_CAL_PRESETS) {
+      if (unused < 0 && cal && dt_cal_brought(p) && dt_cal_slot_for(p->_cal_frequency0, p->_cal_frequency1) != id) unused = id;
+      continue;
+    }
+    if (!cal) { if (free_id < 0) free_id = id; continue; }
     freq_t w = p->_cal_frequency1 - p->_cal_frequency0;
     if (p->_reserved == DT_CAL_STARTER) { if (starter < 0) starter = id; }
     else if (dt_cal_brought(p)) { if (brought < 0 || w < span) { brought = id; span = w; } }
     else if (own < 0 || id == DT_CAL_PRESETS + (dt_band & 3)) own = id;
   }
-  return free_id >= 0 ? free_id : starter >= 0 ? starter : brought >= 0 ? brought : own;
+  return free_id >= 0 ? free_id : starter >= 0 ? starter : brought >= 0 ? brought : unused >= 0 ? unused : own;
 }
 #endif
 
@@ -1171,21 +1186,27 @@ static void dt_cal_advance(void) {
 
 // START on "This band only": if the slot it will save to holds a calibration another band is
 // using, name that band and wait for START again (a tap on the row counts as START). Recalibrating
-// the same band, a free slot, or a calibration no other band uses start at once.
+// the same band, a free slot, or a calibration no other band uses start at once. A preset asks the
+// same only for a calibration made here outside its range: one This band only put in its slot.
 static void dt_cal_start(uint8_t range) {
-  if (range == DT_CAL_PRESETS && !U.cal_armed) {   // the row is there only with a band chosen
+  if (!U.cal_armed) {
     freq_t lo, hi;
-    dt_view_range(dt_band, &lo, &hi);
+    int s;
+    if (range < DT_CAL_PRESETS) { lo = dt_cal_ranges[range].lo; hi = dt_cal_ranges[range].hi; s = dt_cal_ranges[range].slot; }
+    else {                                         // the row is there only with a band chosen
+      dt_view_range(dt_band, &lo, &hi);
 #ifdef DT_V2
-    int s = DT_CAL_BAND_SLOT;
+      s = DT_CAL_BAND_SLOT;
 #else
-    int s = dt_band_only_slot(lo, hi);
+      s = dt_band_only_slot(lo, hi);
 #endif
+    }
     const properties_t *p = get_properties(s);   // a slot without CALSTAT_APPLY is no band's: n stays 0
-    if (p && (p->_cal_frequency0 != lo || p->_cal_frequency1 != hi)) {
-      int n = 0, first = 0;
+    if (p && (range == DT_CAL_PRESETS ? p->_cal_frequency0 != lo || p->_cal_frequency1 != hi
+                                      : p->_reserved == 0 && (p->_cal_frequency0 < lo || p->_cal_frequency1 > hi))) {
+      int n = 0, first = 0, skip = range < DT_CAL_PRESETS ? -1 : dt_band;   // a preset is no band's
       for (int b = 0; b < DT_BAND_COUNT; b++)
-        if (b != dt_band && dt_band_cal_slot(b) == s && !n++) first = b;
+        if (b != skip && dt_band_cal_slot(b) == s && !n++) first = b;
       if (n) {
         strcpy(dt_cal_warn, "Replaces what "); strcat(dt_cal_warn, dt_bands[first].name);
         strcat(dt_cal_warn, n > 1 ? " and others use" : " uses");
