@@ -90,5 +90,8 @@ $(OCM3LIB):
 clean:
 	rm -rf $(BUILD)
 
+# The menus and analyzer are built for size, which frees almost 9 KB. Sweeping and drawing stay at -O2.
+$(BUILD)/dt/dt_core.c.o: FLAGS += -Os
+
 -include $(OBJS:.o=.d)
 .PHONY: all clean
