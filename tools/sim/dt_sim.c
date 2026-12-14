@@ -699,6 +699,12 @@ int main(int argc, char **argv) {
   dt_band = -1; dt_go(V_MENU, M_CAL);
   { int n0 = config_saves; dt_ui_start(); expect("no reinstall when starters are there", slots[0]._reserved == DT_CAL_STARTER); (void)n0; }
   dt_go(V_MENU, M_CAL);
+  printf("1b. BACK on the main menu before any band is chosen: the band list, as Antenna Check\n");
+  expect("no band chosen yet", dt_band < 0);
+  keyl("BACK"); expect_view(V_GROUPS, 0);
+  keyl("MENU"); expect_view(V_MENU, 0);
+  long_push(); expect_view(V_GROUPS, 0);                    // holding the push is BACK too
+  keyl("MENU"); dt_go(V_MENU, M_CAL);
 
   printf("2. Calibrate HF ALL with the jog, including a wrong part\n");
   push(); expect_view(V_CAL_SETUP, 0); shot("cal_setup");
