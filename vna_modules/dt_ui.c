@@ -1122,28 +1122,20 @@ static uint8_t dt_cal_check(uint8_t step) {
 // Then one brought in was replaced only as a last resort, but a stock unit with four or more
 // calibrations has every band slot imported, so each band calibration replaced the one before.
 // Now: the same range calibrated again goes back into its own slot; otherwise a free slot, then
-// a starter, then one brought in (imported or from the card), the narrowest first, then a band
-// calibration made here, the old fixed slot first. The widest one brought in, on any slot (the
-// factory calibration, as a rule), is never replaced: the import runs once, so it would not come
-// back, while a band calibration takes a minute to make again. It holds at most one of the band
-// slots, so one made here is always left when nothing else is.
-_Static_assert(SAVEAREA_MAX - DT_CAL_PRESETS >= 2, "a band slot besides the kept one");
+// a starter, then one brought in (imported or from the card), the narrowest first so a wide
+// factory calibration goes last, then a band calibration made here, the old fixed slot first.
+_Static_assert(SAVEAREA_MAX > DT_CAL_PRESETS, "a slot for This band only");
 static bool dt_cal_brought(const properties_t *p) { return p->_reserved == DT_CAL_IMPORTED || p->_reserved == DT_CAL_FROM_SD; }
 static int dt_band_only_slot(void) {
-  int keep = -1, free_id = -1, starter = -1, brought = -1, own = -1;
-  freq_t wide = 0, span = 0;
-  for (int id = 0; id < SAVEAREA_MAX; id++) {
-    const properties_t *p = get_properties(id);
-    if (p && (p->_cal_status & CALSTAT_APPLY) && dt_cal_brought(p) && p->_cal_frequency1 - p->_cal_frequency0 > wide) {
-      keep = id; wide = p->_cal_frequency1 - p->_cal_frequency0; }
-  }
+  int free_id = -1, starter = -1, brought = -1, own = -1;
+  freq_t span = 0;
   for (int id = DT_CAL_PRESETS; id < SAVEAREA_MAX; id++) {
     const properties_t *p = get_properties(id);
     if (!p || !(p->_cal_status & CALSTAT_APPLY)) { if (free_id < 0) free_id = id; continue; }
     if (p->_cal_frequency0 == cal_frequency0 && p->_cal_frequency1 == cal_frequency1) return id;
     freq_t w = p->_cal_frequency1 - p->_cal_frequency0;
     if (p->_reserved == DT_CAL_STARTER) { if (starter < 0) starter = id; }
-    else if (dt_cal_brought(p)) { if (id != keep && (brought < 0 || w < span)) { brought = id; span = w; } }
+    else if (dt_cal_brought(p)) { if (brought < 0 || w < span) { brought = id; span = w; } }
     else if (own < 0 || id == DT_CAL_PRESETS + (dt_band & 3)) own = id;
   }
   return free_id >= 0 ? free_id : starter >= 0 ? starter : brought >= 0 ? brought : own;
