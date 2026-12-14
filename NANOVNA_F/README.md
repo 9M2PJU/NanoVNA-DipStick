@@ -12,7 +12,7 @@ against a RigExpert, another NanoVNA and the stock firmware. Reports and photos 
 
 | File | What it is |
 |---|---|
-| `NanoVNA-F_DipStick-V0.2-test3.bin` (`make dipstick`) | DipStick itself: the same screens as the F V2 build, 50 kHz to 1.3 GHz. Experimental. |
+| `NanoVNA-F_DipStick-V0.2-test4.bin` (`make dipstick`) | DipStick itself: the same screens as the F V2 build, 50 kHz to 1.3 GHz. Experimental. |
 | `NanoVNA-F_DipStick-check-1.bin` (`make`) | The hardware check: starts, draws one screen, reports what it finds. Does not measure, writes nothing. |
 | `NanoVNA-F_DipStick-probe-3.bin` (`make probe`) | The hardware probe, for boards wired differently from the maker's public source: it puts the processor's weak pull-up, then pull-down, on every pin the firmware does not use, and shows which pins are held high or low from outside and which change while the knob is turned. It also reads the battery pin with PA15 low and high. It writes nothing. |
 | `NanoVNA-F_DipStick-start-test-1.bin` (`make start`) | The start test, for units where DipStick shows nothing after the update (hardware 3.1 with bootloader v2.0.1 and LCD:0077): one long beep says the bootloader started the file, then it tries the screen three ways, with 1, 2 and 3 beeps. It writes nothing. |

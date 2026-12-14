@@ -52,10 +52,45 @@
 
 uint32_t cpu_hz = 8000000;
 
+#ifdef DT_F1
+/* ---- the knob on hardware 3.2 (DeepVNA 101) ----
+ * Hardware 2.2 and 3.1 have three keys on PC9, PC8 and PC7 that switch to 3.3 V, read with pull-downs.
+ * Hardware 3.2 keeps the press on PC8 but has a rotary encoder on PC7 and PC9 that switches to ground:
+ * owners' probe 3 showed PC7 and PC9 moving only while pulled up (issue #52). With pull-downs a turn
+ * can never show. The 3.2 board also has a different processor (its ID reads 410FC24x, a Cortex-M4,
+ * where the 3.1 reads 411FC231), and that is how the two are told apart here.
+ *
+ * There are no interrupts in this build, so the two contacts are sampled wherever the firmware waits
+ * (delay_ms) and whenever the keys are read. A turn is counted when both contacts are back at rest
+ * after at least half a cycle one way, and is handed on as a short press of the left or right key,
+ * which is what the screens already understand. */
+#define SCB_CPUID_F1 REG(0xE000ED00)
+static uint8_t  enc_on, enc_prev = 3, enc_vkey;
+static int8_t   enc_acc, enc_pending;
+static uint32_t enc_t;
+static void enc_sample(void) {
+  if (!enc_on) return;
+  uint32_t idr = G_IDR(GPIOC);
+  uint8_t cur = (uint8_t)((((idr >> 7) & 1) << 1) | ((idr >> 9) & 1));     /* 3 = both contacts open */
+  if (cur == enc_prev) return;
+  static const int8_t step[16] = {0, -1, 1, 0, 1, 0, 0, -1, -1, 0, 0, 1, 0, 1, -1, 0};
+  enc_acc = (int8_t)(enc_acc + step[(enc_prev << 2) | cur]);
+  enc_prev = cur;
+  if (cur == 3) {
+    if (enc_acc >= 2 && enc_pending < 8) enc_pending++;
+    else if (enc_acc <= -2 && enc_pending > -8) enc_pending--;
+    enc_acc = 0;
+  }
+}
+#define ENC_SAMPLE() enc_sample()
+#else
+#define ENC_SAMPLE() ((void)0)
+#endif
+
 void delay_ms(uint32_t ms) {
   while (ms--) {                      /* SysTick wraps once per millisecond; poll its flag */
     SYST_CVR = 0;
-    while (!(SYST_CSR & (1u << 16))) {}
+    while (!(SYST_CSR & (1u << 16))) { ENC_SAMPLE(); }
     IWDG_KR = 0xAAAA;                 /* feed the watchdog in case the bootloader started it */
   }
 }
@@ -174,6 +209,12 @@ void hw_gpio_init(void) {
   /* Keys PC7, PC8, PC9: inputs with pull-down */
   G_BSRR(GPIOC) = (1u << (7 + 16)) | (1u << (8 + 16)) | (1u << (9 + 16));
   pin_mode(GPIOC, 7, PM_IN_PUD); pin_mode(GPIOC, 8, PM_IN_PUD); pin_mode(GPIOC, 9, PM_IN_PUD);
+#ifdef DT_F1
+  if ((SCB_CPUID_F1 & 0xFFF0u) == 0xC240u) {          /* hardware 3.2: encoder contacts to ground, pulled up */
+    PIN_HI(GPIOC, 7); PIN_HI(GPIOC, 9);
+    enc_on = 1;
+  }
+#endif
   /* Touch chip select PD6 and flash chip select PE1: both idle (high) */
   PIN_HI(GPIOD, 6); pin_mode(GPIOD, 6, PM_OUT2);
   PIN_HI(GPIOE, 1); pin_mode(GPIOE, 1, PM_OUT2);
@@ -181,6 +222,18 @@ void hw_gpio_init(void) {
 
 int buttons(void) {
   uint32_t idr = G_IDR(GPIOC);
+#ifdef DT_F1
+  if (enc_on) {                                       /* a counted turn becomes a 40 ms key press, then 40 ms apart */
+    enc_sample();
+    uint32_t t = now_ms();
+    if (enc_vkey) { if (t - enc_t >= 40) { enc_vkey = 0; enc_t = t; } }
+    else if (enc_pending && t - enc_t >= 40) {
+      if (enc_pending > 0) { enc_vkey = BTN_RIGHT; enc_pending--; } else { enc_vkey = BTN_LEFT; enc_pending++; }
+      enc_t = t;
+    }
+    return ((idr >> 8) & 1 ? BTN_MID : 0) | enc_vkey;
+  }
+#endif
   return ((idr >> 9) & 1 ? BTN_LEFT : 0) | ((idr >> 8) & 1 ? BTN_MID : 0) | ((idr >> 7) & 1 ? BTN_RIGHT : 0);
 }
 

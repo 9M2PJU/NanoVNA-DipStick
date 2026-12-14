@@ -431,7 +431,10 @@ static int adc_vbat_read(void) {
     // 0.36 to 0.38 V on cells the stock firmware showed near 4.1 V (issue #52), which is why the gauge
     // read 0%. The two ranges cannot overlap, so the reading itself says which board this is. The
     // 11.3 is from those readings and may need a small trim.
-    mv = pin < 800 ? pin * 113 / 10 : pin * 2;
+    int now_mv = pin < 800 ? pin * 113 / 10 : pin * 2;
+    // Owners saw the level wander by a few percent as screens changed (the cell sags a little under
+    // load, and one eleventh of that is near the converter's step). Average over about 16 seconds.
+    mv = mv ? (mv * 7 + now_mv + 4) / 8 : now_mv;
 #else
     mv = pin * 2;                                    // PC0 sees half the battery
 #endif
