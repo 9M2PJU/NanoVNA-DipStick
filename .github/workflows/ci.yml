@@ -144,7 +144,17 @@ jobs:
           submodules: true
 
       - name: Install the ARM toolchain
-        run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi
+        # The download can hang: stop it after 5 minutes and try again, up to 3 times.
+        timeout-minutes: 16
+        run: |
+          for try in 1 2 3; do
+            if sudo timeout -k 10 300 sh -c 'apt-get update && apt-get install -y gcc-arm-none-eabi'; then
+              exit 0
+            fi
+            echo "Attempt $try did not finish"
+            sudo dpkg --configure -a || true
+          done
+          exit 1
 
       - name: Build NanoVNA V2_2 (4" SAA-2N) firmware
         run: |
