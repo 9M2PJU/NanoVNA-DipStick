@@ -134,3 +134,27 @@ jobs:
             tools/sim/out/
             tools/sim/out_lite/
           retention-days: 14
+
+  # On its own because it needs the two submodules; nothing else here does
+  nanovna-v2:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Install the ARM toolchain
+        run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi
+
+      - name: Build NanoVNA V2_2 (4" SAA-2N) firmware
+        run: |
+          make -C NANOVNA_V2 -j"$(nproc)"
+          echo "### NanoVNA V2" >> "$GITHUB_STEP_SUMMARY"
+          echo "- V2_2 4 inch: $(stat -c %s NANOVNA_V2/build/NanoVNA-V2_2-4inch_DipStick-*.bin) bytes (limit 180224)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the firmware
+        uses: actions/upload-artifact@v7
+        with:
+          name: firmware-nanovna-v2
+          path: NANOVNA_V2/build/*.bin
+          retention-days: 14
