@@ -14,6 +14,7 @@ against a RigExpert, another NanoVNA and the stock firmware. Reports and photos 
 |---|---|
 | `NanoVNA-F_DipStick-V0.1.bin` (`make dipstick`) | DipStick itself: the same screens as the F V2 build, 50 kHz to 1.3 GHz. Experimental. |
 | `NanoVNA-F_DipStick-check-1.bin` (`make`) | The hardware check: starts, draws one screen, reports what it finds. Does not measure, writes nothing. |
+| `NanoVNA-F_DipStick-probe-1.bin` (`make probe`) | The hardware probe, for boards wired differently from the maker's public source (the DeepVNA 101 on hardware 3.2): shows the level of every pin, which pins change while the knob is turned, and the voltage on every analog input. It only reads, and writes nothing. |
 
 ## What is known, and what is not
 

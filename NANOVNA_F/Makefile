@@ -24,8 +24,21 @@ DS_SRCS  = ../NANOVNA_F_V2/dipstick.c ../NANOVNA_F_V2/hw.c rf_f1.c si5351_f.c ai
 DS_OUT   = build/NanoVNA-F_DipStick-$(DS_VERSION)
 DS_CFLAGS = $(filter-out $(DEFS),$(CFLAGS)) $(DS_DEFS)
 
+# The hardware probe (reads every pin and every analog input, changes nothing): make probe
+PR_VERSION = 1
+PR_SRCS  = probe.c ../NANOVNA_F_V2/hw.c ../NANOVNA_F_V2/startup.c ../NANOVNA_F_V2/dt_fonts_x15.c
+PR_OUT   = build/NanoVNA-F_DipStick-probe-$(PR_VERSION)
+
+.PHONY: all dipstick probe clean
 all: $(OUT).bin
 dipstick: $(DS_OUT).bin
+probe: $(PR_OUT).bin
+$(PR_OUT).elf: $(PR_SRCS) ../NANOVNA_F_V2/hw.h link.ld
+	@mkdir -p build
+	$(CC) $(CFLAGS) -DF_PROBE_VERSION=\"$(PR_VERSION)\" $(LDFLAGS) -o $@ $(PR_SRCS)
+$(PR_OUT).bin: $(PR_OUT).elf
+	$(OBJCOPY) -O binary $< $@
+	$(SIZE) $<
 $(DS_OUT).elf: $(DS_SRCS) f_shim.h si5351_f.h ../NANOVNA_F_V2/hw.h ../NANOVNA_F_V2/rf.h ../NANOVNA_F_V2/link_revc.ld ../vna_modules/dt_ui.c ../vna_modules/dt_analyzer.c
 	@mkdir -p build
 	$(CC) $(DS_CFLAGS) -T ../NANOVNA_F_V2/link_revc.ld -nostartfiles -Wl,--gc-sections -specs=nano.specs -specs=nosys.specs -o $@ $(DS_SRCS) -lm
