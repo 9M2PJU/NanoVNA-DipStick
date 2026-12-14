@@ -3,7 +3,10 @@ import argparse
 import os
 from sys import exit
 import time
-import tty
+try:
+    import tty  # POSIX only; on Windows pyserial already opens the port raw
+except ImportError:
+    tty = None
 from struct import pack, unpack_from
 
 import serial
@@ -167,7 +170,8 @@ def main():
 
     if not args.dummy:
         ser = serial.Serial(args.serial)
-        tty.setraw(ser.fd)
+        if tty is not None:
+            tty.setraw(ser.fd)
         # flush the serial port buffer, if any
         ser.timeout = 0.1
         ser.read(4096)
