@@ -344,7 +344,8 @@ already there:
 | Your H4 before installing | What DipStick does on first start | Shown as |
 |---|---|---|
 | Already running DipStick 0.8 or later | Keeps your calibrations | your ranges |
-| Stock firmware or DipStick 0.6, with a calibration saved (most new H4s ship with one) | Imports it once | **IMPORTED** |
+| Stock firmware that keeps calibrations where NanoVNA-D does (1.2.50 does), or DipStick 0.6, with a calibration saved (most new H4s ship with one) | Imports it once | **IMPORTED** |
+| Older stock firmware that keeps them elsewhere (1.1.01 does) | Imports nothing: calibrate each range you use | **STARTER** until you do |
 | An SD card with a `DIPSTICK` folder of `.CAL` files in it | Loads them, if nothing else was found | **FROM SD** |
 | Any range still without one (HF, VHF/UHF, LoRa/33cm) | Uses the built-in starter for it | **STARTER** |
 
