@@ -538,6 +538,15 @@ int flash2_write(uint32_t addr, const void *data, uint32_t len) {
 void bat_init(void) {
   RCC_APB2ENR |= 1u << 10;
   pin_mode(GPIOC, 0, PM_ANALOG);
+#ifdef DT_F1
+  /* Hardware 3.1 and later: the battery divider's ground leg goes through a transistor (Q2) that
+   * PA15 switches on, so the divider does not drain the cell while the unit is off. Without this
+   * PC0 reads nothing and the battery shows 0%. Traced on a 3.1 board by Flying-Pit (issue #52).
+   * On hardware 2.2 the divider is wired straight through and PA15 is not connected. */
+  PIN_HI(GPIOA, 15);
+  pin_mode(GPIOA, 15, PM_OUT2);
+  delay_ms(5);                                          /* let the divider settle before the first reading */
+#endif
   ADC2_CR2 = 0; delay_ms(1);
   ADC2_SMPR1 = 7u;                                      /* channel 10: longest sample time */
   ADC2_SQR1 = 0; ADC2_SQR3 = 10;
