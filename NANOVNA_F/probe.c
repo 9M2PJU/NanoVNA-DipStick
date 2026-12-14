@@ -2,12 +2,15 @@
  * DipStick for the original NanoVNA-F: hardware probe.
  *
  * For finding out how a board is wired when it differs from the maker's public source, such as the
- * DeepVNA 101 on hardware 3.2, where the knob's turn and the battery reading do not work (issue #52).
+ * DeepVNA 101 on hardware 3.2, where the knob's turn does not work, and hardware 3.1 and 3.2, where
+ * the battery reads 0% (issue #52).
  *
- * It only reads. It shows the level of every pin of the processor and which pins change while the
- * knob is turned, and the voltage on every analog input, so the one that follows the battery can be
- * found by plugging in the charger. It does not measure antennas, it does not start the signal
- * chips, it changes the mode of no pin beyond what the hardware check already sets up, and it never
+ * Probe 1 only read the pins. That could not see a switch on a pin with nothing holding it at a
+ * level, and such pins flickered by themselves. Probe 2 puts the processor's own weak pull-up, then
+ * its weak pull-down (about 40 kilohms), on every pin the firmware does not use, and shows which
+ * pins something outside holds high or low and which pins change while the knob is turned. It also
+ * reads the battery pin with PA15 low and with PA15 high. A weak pull cannot harm a pin that another
+ * part is driving. It does not measure antennas, it does not start the signal chips, and it never
  * writes to the unit's flash or to its update drive. GPL v3 or later, like DipStick.
  */
 #include <string.h>
@@ -67,31 +70,59 @@ __attribute__((noreturn)) void fault_show(const uint32_t *frame) {
 }
 
 static const uint32_t port_base[5] = {GPIOA, GPIOB, GPIOC, GPIOD, GPIOE};
-static uint16_t moved[5];                         /* pins that changed level since the last clear */
-static uint16_t count[5][16];                     /* and how many times */
-static int adc_first[16], adc_now[16];
+static const char pname[5] = {'A', 'B', 'C', 'D', 'E'};
+static uint16_t cand[5];                          /* pins the firmware left as plain inputs: the ones tested */
+static uint16_t held_hi[5], held_lo[5];           /* high although pulled down; low although pulled up */
+static uint16_t moved_up[5], moved_dn[5];         /* changed while pulled up; while pulled down */
+static uint16_t count[5][16];
+static int adc_now[16], bat_lo, bat_hi;
 
 static void clear_all(void) {
-  memset(moved, 0, sizeof moved);
+  memset(moved_up, 0, sizeof moved_up);
+  memset(moved_dn, 0, sizeof moved_dn);
   memset(count, 0, sizeof count);
-  for (int c = 0; c < 16; c++) adc_first[c] = adc_now[c];
 }
 
-/* Watch every pin for a while without drawing: the screen's own bus lines stand still meanwhile,
- * so anything that changes here was changed from outside. */
-static void watch_pins(uint32_t ms) {
+/* mode: 0x4 plain input, 0x8 input with a pull (up when `up`, else down) */
+static void set_cand(uint32_t mode, int up) {
+  for (int i = 0; i < 5; i++)
+    for (int b = 0; b < 16; b++) {
+      if (!((cand[i] >> b) & 1)) continue;
+      if (mode == 0x8) { if (up) PIN_HI(port_base[i], b); else PIN_LO(port_base[i], b); }
+      pin_mode(port_base[i], b, mode);
+    }
+}
+
+/* Watch the tested pins for a while without drawing, and note which change */
+static void watch_pins(uint32_t ms, uint16_t *moved) {
   uint16_t prev[5];
-  for (int i = 0; i < 5; i++) prev[i] = (uint16_t)G_IDR(port_base[i]);
+  for (int i = 0; i < 5; i++) prev[i] = (uint16_t)G_IDR(port_base[i]) & cand[i];
   uint32_t t0 = now_ms();
   while (now_ms() - t0 < ms)
     for (int i = 0; i < 5; i++) {
-      uint16_t v = (uint16_t)G_IDR(port_base[i]), d = (uint16_t)(v ^ prev[i]);
+      uint16_t v = (uint16_t)G_IDR(port_base[i]) & cand[i], d = (uint16_t)(v ^ prev[i]);
       if (!d) continue;
       prev[i] = v;
       moved[i] |= d;
       for (int b = 0; b < 16; b++)
         if (((d >> b) & 1) && count[i][b] < 9999) count[i][b]++;
     }
+}
+
+static void names(char *b, const uint16_t *mask, int with_count) {
+  char *p = b; int n = 0, more = 0;
+  for (int i = 0; i < 5; i++)
+    for (int bit = 0; bit < 16; bit++) {
+      if (!((mask[i] >> bit) & 1)) continue;
+      if (n == (with_count ? 3 : 6)) { more++; continue; }
+      *p++ = pname[i]; p = fmt_int(p, bit);
+      if (with_count) { *p++ = 'X'; p = fmt_int(p, count[i][bit]); }
+      *p++ = ' ';
+      n++;
+    }
+  if (!n) memcpy(b, "NONE", 5);
+  else if (more) { *p++ = '+'; fmt_int(p, more); }
+  else *--p = 0;
 }
 
 int main(void) {
@@ -107,70 +138,79 @@ int main(void) {
   ADC2_SMPR1 = 0x00FFFFFFu;                      /* channels 10 to 17: longest sample time */
   ADC2_SMPR2 = 0x3FFFFFFFu;                      /* channels 0 to 9 */
 
+  /* The pins to test: every pin still a plain input, as the processor leaves a pin nothing has set up.
+     Not the debug pins (PA13, PA14), USB (PA11, PA12), the battery switch (PA15) or the crystal (PC14, PC15). */
+  for (int i = 0; i < 5; i++)
+    for (int b = 0; b < 16; b++) {
+      uint32_t cr = b < 8 ? G_CRL(port_base[i]) : G_CRH(port_base[i]);
+      if (((cr >> ((b & 7) * 4)) & 0xF) == 0x4) cand[i] |= (uint16_t)(1u << b);
+    }
+  cand[0] &= (uint16_t)~((1u << 11) | (1u << 12) | (1u << 13) | (1u << 14) | (1u << 15));
+  cand[2] &= (uint16_t)~((1u << 14) | (1u << 15));
+
   char b[64], *p;
   fill(0, 0, LCD_W, LCD_H, C_BG);
   fill(0, 0, LCD_W, 2, C_ACCENT); fill(0, LCD_H - 2, LCD_W, 2, C_ACCENT);
   fill(0, 0, 2, LCD_H, C_ACCENT); fill(LCD_W - 2, 0, 2, LCD_H, C_ACCENT);
   text(LCD_W / 2, 40, &dt_font_big, C_ACCENT, C_BG, 1, "DipStick for the NanoVNA-F");
-  text(LCD_W / 2, 78, &dt_font_body, C_TEXT, C_BG, 1, "Hardware probe " F_PROBE_VERSION ": it only reads");
+  text(LCD_W / 2, 78, &dt_font_body, C_TEXT, C_BG, 1, "Hardware probe " F_PROBE_VERSION);
 
-  row_y = 116;
+  row_y = 112;
   p = fmt_hex(b, SCB_CPUID, 8); *p++ = ' '; *p++ = ' '; p = fmt_int(p, FLASH_KB); memcpy(p, " KB", 4);
   row("Processor / flash", b, C_TEXT);
   p = fmt_hex(b, lcd_id[0], 2); *p++ = ' '; p = fmt_hex(p, lcd_id[1], 2); *p++ = ' '; fmt_hex(p, lcd_id[2], 2);
   row("Screen ID", b, C_TEXT);
   int live_y = row_y;
 
-  int y = LCD_H - 196;
+  int y = LCD_H - 150;
   text(LCD_W / 2, y,       &dt_font_small, C_TEXT,  C_BG, 1, "1. Press the knob once: that clears MOVED.");
-  text(LCD_W / 2, y + 24,  &dt_font_small, C_TEXT,  C_BG, 1, "2. Turn the knob slowly one way, then the other.");
-  text(LCD_W / 2, y + 48,  &dt_font_small, C_TEXT,  C_BG, 1, "3. Plug in the charger and wait ten seconds.");
-  text(LCD_W / 2, y + 72,  &dt_font_small, C_TEXT,  C_BG, 1, "4. Post a photo after each step in issue 52.");
-  text(LCD_W / 2, y + 104, &dt_font_small, C_MUTED, C_BG, 1, "Nothing was written to the unit. To go back:");
-  text(LCD_W / 2, y + 126, &dt_font_small, C_MUTED, C_BG, 1, "hold the middle key while switching on and copy");
-  text(LCD_W / 2, y + 148, &dt_font_small, C_MUTED, C_BG, 1, "the stock update.bin and update.all to the drive.");
+  text(LCD_W / 2, y + 22,  &dt_font_small, C_TEXT,  C_BG, 1, "2. Turn the knob slowly, five clicks each way.");
+  text(LCD_W / 2, y + 44,  &dt_font_small, C_TEXT,  C_BG, 1, "3. Post a photo in issue 52. Then plug in the");
+  text(LCD_W / 2, y + 66,  &dt_font_small, C_TEXT,  C_BG, 1, "charger, wait ten seconds, and post another.");
+  text(LCD_W / 2, y + 96,  &dt_font_small, C_MUTED, C_BG, 1, "Nothing was written to the unit. To go back, use");
+  text(LCD_W / 2, y + 118, &dt_font_small, C_MUTED, C_BG, 1, "the stock update.bin and update.all as usual.");
 
-  for (int c = 0; c < 16; c++) adc_now[c] = adc_mv(c);
   clear_all();
   int clears = 0, mid_was = 0;
-  static const char pname[5] = {'A', 'B', 'C', 'D', 'E'};
   for (;;) {
-    watch_pins(150);
+    /* Battery pin with the switch pin low, then high; then PA15 back to a plain input */
+    PIN_LO(GPIOA, 15); pin_mode(GPIOA, 15, PM_OUT2); delay_ms(15); bat_lo = adc_mv(10);
+    PIN_HI(GPIOA, 15); delay_ms(15); bat_hi = adc_mv(10);
+    pin_mode(GPIOA, 15, 0x4);
+    /* Analog inputs with no pull on the tested pins */
+    set_cand(0x4, 0); delay_ms(3);
     for (int c = 0; c < 16; c++) adc_now[c] = adc_mv(c);
+    /* Pulled up: what stays low is held low from outside. Then pulled down: what stays high is held high. */
+    set_cand(0x8, 1); delay_ms(3);
+    for (int i = 0; i < 5; i++) held_lo[i] = (uint16_t)(~G_IDR(port_base[i]) & cand[i]);
+    watch_pins(140, moved_up);
+    set_cand(0x8, 0); delay_ms(3);
+    for (int i = 0; i < 5; i++) held_hi[i] = (uint16_t)(G_IDR(port_base[i]) & cand[i]);
+    watch_pins(140, moved_dn);
+
     int k = buttons(), mid = (k & BTN_MID) != 0;
     if (mid_was && !mid) { clear_all(); clears++; }   /* on letting go, so the press itself is not counted */
     mid_was = mid;
 
     row_y = live_y;
-    /* Every pin's level now, and which changed since the last clear (one hex digit is four pins) */
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 5; i++) {                     /* one hex digit is four pins */
       char l[8] = "Port A";
       l[5] = pname[i];
-      p = b; memcpy(p, "NOW ", 4); p += 4;
-      p = fmt_hex(p, (uint16_t)G_IDR(port_base[i]), 4);
-      memcpy(p, "  MOVED ", 8); p += 8;
-      fmt_hex(p, moved[i], 4);
-      row(l, b, moved[i] ? C_ACCENT : C_TEXT);
+      p = b; memcpy(p, "HI ", 3); p += 3; p = fmt_hex(p, held_hi[i], 4);
+      memcpy(p, " LO ", 4); p += 4; p = fmt_hex(p, held_lo[i], 4);
+      memcpy(p, " MOVED ", 7); p += 7; fmt_hex(p, (uint16_t)(moved_up[i] | moved_dn[i]), 4);
+      row(l, b, (moved_up[i] | moved_dn[i]) ? C_ACCENT : C_TEXT);
     }
-    /* The pins that moved, by name, with how many times: three fit, the rest are counted */
-    p = b; int n = 0, more = 0;
-    for (int i = 0; i < 5; i++)
-      for (int bit = 0; bit < 16; bit++) {
-        if (!((moved[i] >> bit) & 1)) continue;
-        if (n == 3) { more++; continue; }
-        *p++ = pname[i]; p = fmt_int(p, bit); *p++ = 'X'; p = fmt_int(p, count[i][bit]); *p++ = ' ';
-        n++;
-      }
-    if (!n) memcpy(b, "NONE YET", 9);
-    else if (more) { *p++ = '+'; fmt_int(p, more); }
-    else *--p = 0;
-    row("Moved pins", b, n ? C_ACCENT : C_TEXT);
+    names(b, moved_up, 1); row("Moved, up", b, b[0] != 'N' ? C_ACCENT : C_TEXT);
+    names(b, moved_dn, 1); row("Moved, down", b, b[0] != 'N' ? C_ACCENT : C_TEXT);
+    names(b, held_lo, 0);  row("Held low", b, C_TEXT);
     p = b;
     memcpy(p, k & BTN_LEFT ? "LEFT " : "---- ", 5); p += 5;
     memcpy(p, k & BTN_MID ? "MID " : "--- ", 4); p += 4;
     memcpy(p, k & BTN_RIGHT ? "RIGHT" : "-----", 6);
     row("Keys as wired now", b, k ? C_ACCENT : C_TEXT);
-
+    p = b; memcpy(p, "LOW ", 4); p += 4; p = fmt_int(p, bat_lo); memcpy(p, "  HIGH ", 7); p += 7; fmt_int(p, bat_hi);
+    row("PC0 mV, PA15", b, (bat_lo > 1200 || bat_hi > 1200) ? C_ACCENT : C_TEXT);
     /* Every analog input in mV: PA0 to PA7 are channels 0 to 7, PB0 PB1 are 8 9, PC0 to PC5 are 10 to 15 */
     static const char *const an[4] = {"PA0-PA3 mV", "PA4-PA7 mV", "PB0 PB1 PC0 PC1", "PC2-PC5 mV"};
     for (int g = 0; g < 4; g++) {
@@ -179,18 +219,6 @@ int main(void) {
       *--p = 0;
       row(an[g], b, C_TEXT);
     }
-    /* The input that moved most since the last clear: the battery's, once the charger goes in */
-    int best = 0, bd = 0;
-    for (int c = 0; c < 16; c++) {
-      int d = adc_now[c] - adc_first[c];
-      if (d < 0) d = -d;
-      if (d > bd) { bd = d; best = c; }
-    }
-    p = b;
-    *p++ = 'P'; *p++ = best < 8 ? 'A' : best < 10 ? 'B' : 'C';
-    p = fmt_int(p, best < 8 ? best : best < 10 ? best - 8 : best - 10);
-    *p++ = ' '; p = fmt_int(p, adc_first[best]); memcpy(p, " TO ", 4); p += 4; fmt_int(p, adc_now[best]);
-    row("Analog moved most", b, bd > 60 ? C_ACCENT : C_TEXT);
     p = fmt_int(b, clears); memcpy(p, " CLEARS  ", 9); p += 9;
     p = fmt_int(p, (int32_t)(now_ms() / 1000u)); memcpy(p, " S", 3);
     row("Running for", b, C_TEXT);

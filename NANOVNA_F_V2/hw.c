@@ -535,18 +535,12 @@ int flash2_write(uint32_t addr, const void *data, uint32_t len) {
 #define ADC2_SQR1  REG(0x4001282C)
 #define ADC2_SQR3  REG(0x40012834)
 #define ADC2_DR    REG(0x4001284C)
+#ifdef DT_F1
+uint16_t bat_sw_mv[2];                                 /* battery pin in mV with PA15 low, and high */
+#endif
 void bat_init(void) {
   RCC_APB2ENR |= 1u << 10;
   pin_mode(GPIOC, 0, PM_ANALOG);
-#ifdef DT_F1
-  /* Hardware 3.1 and later: the battery divider's ground leg goes through a transistor (Q2) that
-   * PA15 switches on, so the divider does not drain the cell while the unit is off. Without this
-   * PC0 reads nothing and the battery shows 0%. Traced on a 3.1 board by Flying-Pit (issue #52).
-   * On hardware 2.2 the divider is wired straight through and PA15 is not connected. */
-  PIN_HI(GPIOA, 15);
-  pin_mode(GPIOA, 15, PM_OUT2);
-  delay_ms(5);                                          /* let the divider settle before the first reading */
-#endif
   ADC2_CR2 = 0; delay_ms(1);
   ADC2_SMPR1 = 7u;                                      /* channel 10: longest sample time */
   ADC2_SQR1 = 0; ADC2_SQR3 = 10;
@@ -556,6 +550,20 @@ void bat_init(void) {
   wait_set(&ADC2_CR2, 1u << 3, 0, 200000);
   ADC2_CR2 |= 1u << 2;
   wait_set(&ADC2_CR2, 1u << 2, 0, 200000);
+#ifdef DT_F1
+  /* Hardware 3.1 and later: the battery divider goes through a transistor (Q2) that PA15 switches,
+   * so it does not drain the cell while the unit is off. Traced on a 3.1 board by Flying-Pit (issue
+   * #52). Which level switches it on is not certain: V0.2 test 1 drove PA15 high and two owners
+   * still read 0%. So try both and keep the one that gives the higher reading. On hardware 2.2 the
+   * divider is wired straight through, PA15 is not connected, and both read the same. */
+  PIN_LO(GPIOA, 15); pin_mode(GPIOA, 15, PM_OUT2);
+  delay_ms(20);
+  bat_sw_mv[0] = (uint16_t)bat_pin_mv();
+  PIN_HI(GPIOA, 15);
+  delay_ms(20);
+  bat_sw_mv[1] = (uint16_t)bat_pin_mv();
+  if (bat_sw_mv[0] > bat_sw_mv[1]) PIN_LO(GPIOA, 15);
+#endif
 }
 int bat_pin_mv(void) {
   int sum = 0;

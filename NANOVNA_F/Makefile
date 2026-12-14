@@ -17,15 +17,15 @@ SRCS    = check.c ../NANOVNA_F_V2/hw.c ../NANOVNA_F_V2/startup.c ../NANOVNA_F_V2
 OUT     = build/NanoVNA-F_DipStick-check-$(VERSION)
 
 # The DipStick build itself (experimental, never run on a unit): make dipstick
-DS_VERSION = V0.2-test1
+DS_VERSION = V0.2-test2
 DS_DEFS  = -DDT_V2 -DDT_FV2 -DDT_SCALE2=3 -DDT_FV2_REVC -DDT_F1
 DS_SRCS  = ../NANOVNA_F_V2/dipstick.c ../NANOVNA_F_V2/hw.c rf_f1.c si5351_f.c aic3204_f.c ../NANOVNA_F_V2/startup.c \
            ../NANOVNA_F_V2/dt_fonts_x15.c ../vna_modules/dt_screens.c ../vna_modules/dt_gfx.c
 DS_OUT   = build/NanoVNA-F_DipStick-$(DS_VERSION)
 DS_CFLAGS = $(filter-out $(DEFS),$(CFLAGS)) $(DS_DEFS)
 
-# The hardware probe (reads every pin and every analog input, changes nothing): make probe
-PR_VERSION = 1
+# The hardware probe (weak pulls on the unused pins, shows what holds or moves them, and the battery pin): make probe
+PR_VERSION = 2
 PR_SRCS  = probe.c ../NANOVNA_F_V2/hw.c ../NANOVNA_F_V2/startup.c ../NANOVNA_F_V2/dt_fonts_x15.c
 PR_OUT   = build/NanoVNA-F_DipStick-probe-$(PR_VERSION)
 
