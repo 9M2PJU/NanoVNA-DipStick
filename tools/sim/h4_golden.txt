@@ -36,7 +36,7 @@
 36_chart_rx fe164494964aa8a4
 37_menu_advanced_row 0318ebe659f5b3d7
 38_advanced 9af7681cc71f730d
-39_cable_start cfa058c8a9d10a5a
+39_cable_start 378b9c79725d2c89
 40_cable_10m a9b127fc5780224c
 41_cable_table def14f346758a9f1
 42_cable_short 0fbc8decc5f93034

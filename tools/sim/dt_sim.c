@@ -1194,6 +1194,7 @@ int main(int argc, char **argv) {
   printf("11a. Cable Check\n");
   dt_go(V_MENU, M_CABLE); push(); expect_view(V_CABLE, -1); dt_build_model();
   expect("starts with nothing measured, feet, RG-58", !M.cab_flags && M.cab_feet && !strcmp(M.cab_coax, "RG-58"));
+  expect("no band named for the loss until it is measured", !M.cab_band);   // issue #229: it said LOSS ON 160m
   shot("cable_start");
   jog(1); expect("jog picks RG-8X (VF 0.78)", DT_COAX_IDX == 1);
   dt_build_model(); expect("theme kept", M.theme == 0);

@@ -1006,6 +1006,7 @@ void dt_ui_enter(void) {
 
 void dt_ui_start(void) {
   DT_LOG("dt start flags %x band %d", DT_CFG_FLAGS, DT_CFG_BAND);
+  U.cab_loss_hf = U.cab_loss_vhf = U.cab_loss_band = -1; U.cab_band = -1;   // Cable Check: nothing measured yet (0 is 160m)
   dt_itu_apply(dt_itu_load());                     // band edges + MODE table for the saved region
   // Once: bring over calibrations from the stock layout (factory or DipStick 0.6)
   if (!(DT_CFG_FLAGS & DT_FLAG_IMPORTED)) {
