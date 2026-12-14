@@ -150,7 +150,9 @@ load, and antennas compared against a RigExpert, another NanoVNA and the stock f
 Since then one owner has reported hardware 2.2 working as well (viamarit).
 **Not working yet:** hardware 3.1 units whose bootloader says v2.0.1 and asks for `update2.bin`.
 Two owners got a black screen on those (issue #52), so check the bootloader version before
-installing. There is no USB link to PC programs yet.
+installing. **Known on the DeepVNA 101 (hardware 3.2):** turning the knob does not work yet
+(pressing it does) and the battery shows 0%. The touch screen works and the measurements
+are right (reported by N7SIX). There is no USB link to PC programs yet.
 
 Install it like the F V2 build: rename the file to `update.bin`, hold the middle key while
 switching on, copy it to the drive that appears. Details and how to go back to stock:
