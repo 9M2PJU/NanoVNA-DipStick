@@ -182,6 +182,7 @@ static struct {
   uint16_t cmp_seq;                    // saved result drawn in Antenna Check, 0 = none
   uint8_t del_armed;                   // DELETE pressed once, press again to delete
   uint8_t sd_armed;                    // Restore pressed once, press again to restore
+  uint8_t cal_armed;                   // This band only would replace a calibration another band uses: START again
   const char *sd_msg;                  // result of the last SD backup / restore
   uint8_t band_save;                   // band changed with the arrows, not saved yet
   uint8_t chart, mk, mk_set;           // chart type, marker sample, marker placed by the user
@@ -212,6 +213,7 @@ static struct {
   uint8_t kp_target;                   // the keypad was opened from Antenna Check, to type the TARGET (issue #68)
   const char *kp_err;
 } U;
+static char dt_cal_warn[64];                       // what dt_cal_start() found ("Replaces what " + band + " and others use. START again.")
 
 static const freq_t dt_tune_steps[] = {100, 1000, 10000, 100000, 1000000};
 #define DT_TUNE_STEPS (int)(sizeof dt_tune_steps / sizeof dt_tune_steps[0])
@@ -249,10 +251,12 @@ static bool dt_own_cal(void) {
   return false;
 }
 
-// Name for a saved slot: preset name if it is one of ours, else "SLOT n"
+// Name for a saved slot: preset name if it is one of ours, else "SLOT n". One buffer per slot:
+// the band list keeps the pointer for every row, so a shared one showed every row the last slot.
 static const char *dt_slot_name(int slot) {
-  static char buf[8];
-  if (slot < 0) return NULL;
+  static char name[SAVEAREA_MAX][8];
+  if (slot < 0 || slot >= SAVEAREA_MAX) return NULL;
+  char *buf = name[slot];
   { const properties_t *p = get_properties(slot);
     if (p && p->_reserved == DT_CAL_STARTER) return "STARTER"; }
   for (int i = 0; i < DT_CAL_PRESETS; i++)
@@ -285,6 +289,7 @@ static void dt_go(uint8_t view, uint8_t sel) {
   U.cab_pick = 0;
   U.vf_edit = 0;
   U.about_taps = 0;
+  U.cal_armed = 0;
   U.view = view;
   U.sel = sel;
   U.dirty = true;
@@ -641,6 +646,10 @@ static void dt_build_model(void) {
     M.n_items = DT_CAL_PRESETS;
     if (dt_band >= 0) { M.items[DT_CAL_PRESETS].label = "This band only"; M.items[DT_CAL_PRESETS].value = dt_bands[dt_band].name; M.n_items = DT_CAL_PRESETS + 1; }
     M.note = "You need the OPEN, SHORT and LOAD from the kit. Takes about a minute, and every band in the range is then ready to measure.";
+    if (U.cal_armed && U.sel == DT_CAL_PRESETS) {    // dt_cal_start(): another band uses the calibration it would replace
+      M.items[DT_CAL_PRESETS].value = "press again"; M.items[DT_CAL_PRESETS].value_warn = 1;
+      M.note = dt_cal_warn;
+    }
     dt_set_keys("MENU", "UP", "DOWN", "START");
     break;
   case V_CAL_STEP:
@@ -1137,28 +1146,20 @@ static uint8_t dt_cal_check(uint8_t step) {
 // Then one brought in was replaced only as a last resort, but a stock unit with four or more
 // calibrations has every band slot imported, so each band calibration replaced the one before.
 // Now: the same range calibrated again goes back into its own slot; otherwise a free slot, then
-// a starter, then one brought in (imported or from the card), the narrowest first, then a band
-// calibration made here, the old fixed slot first. The widest one brought in, on any slot (the
-// factory calibration, as a rule), is never replaced: the import runs once, so it would not come
-// back, while a band calibration takes a minute to make again. It holds at most one of the band
-// slots, so one made here is always left when nothing else is.
-_Static_assert(SAVEAREA_MAX - DT_CAL_PRESETS >= 2, "a band slot besides the kept one");
+// a starter, then one brought in (imported or from the card), the narrowest first so a wide
+// factory calibration goes last, then a band calibration made here, the old fixed slot first.
+_Static_assert(SAVEAREA_MAX > DT_CAL_PRESETS, "a slot for This band only");
 static bool dt_cal_brought(const properties_t *p) { return p->_reserved == DT_CAL_IMPORTED || p->_reserved == DT_CAL_FROM_SD; }
-static int dt_band_only_slot(void) {
-  int keep = -1, free_id = -1, starter = -1, brought = -1, own = -1;
-  freq_t wide = 0, span = 0;
-  for (int id = 0; id < SAVEAREA_MAX; id++) {
-    const properties_t *p = get_properties(id);
-    if (p && (p->_cal_status & CALSTAT_APPLY) && dt_cal_brought(p) && p->_cal_frequency1 - p->_cal_frequency0 > wide) {
-      keep = id; wide = p->_cal_frequency1 - p->_cal_frequency0; }
-  }
+static int dt_band_only_slot(freq_t lo, freq_t hi) {
+  int free_id = -1, starter = -1, brought = -1, own = -1;
+  freq_t span = 0;
   for (int id = DT_CAL_PRESETS; id < SAVEAREA_MAX; id++) {
     const properties_t *p = get_properties(id);
     if (!p || !(p->_cal_status & CALSTAT_APPLY)) { if (free_id < 0) free_id = id; continue; }
-    if (p->_cal_frequency0 == cal_frequency0 && p->_cal_frequency1 == cal_frequency1) return id;
+    if (p->_cal_frequency0 == lo && p->_cal_frequency1 == hi) return id;
     freq_t w = p->_cal_frequency1 - p->_cal_frequency0;
     if (p->_reserved == DT_CAL_STARTER) { if (starter < 0) starter = id; }
-    else if (dt_cal_brought(p)) { if (id != keep && (brought < 0 || w < span)) { brought = id; span = w; } }
+    else if (dt_cal_brought(p)) { if (brought < 0 || w < span) { brought = id; span = w; } }
     else if (own < 0 || id == DT_CAL_PRESETS + (dt_band & 3)) own = id;
   }
   return free_id >= 0 ? free_id : starter >= 0 ? starter : brought >= 0 ? brought : own;
@@ -1175,12 +1176,41 @@ static void dt_cal_advance(void) {
 #ifdef DT_V2
   int slot = U.cal_range < DT_CAL_PRESETS ? dt_cal_ranges[U.cal_range].slot : DT_CAL_BAND_SLOT;
 #else
-  int slot = U.cal_range < DT_CAL_PRESETS ? dt_cal_ranges[U.cal_range].slot : dt_band_only_slot();
+  int slot = U.cal_range < DT_CAL_PRESETS ? dt_cal_ranges[U.cal_range].slot : dt_band_only_slot(cal_frequency0, cal_frequency1);
 #endif
   current_props._reserved = 0;               // a new calibration is never "imported"
   U.cal_save_bad = caldata_save(slot) != 0 || !caldata_verify(slot);
   if (U.cal_save_bad) DT_LOG("cal save %d did not verify", slot);
   dt_go(V_CAL_DONE, 0);
+}
+
+// START on "This band only": if the slot it will save to holds a calibration another band is
+// using, name that band and wait for START again (a tap on the row counts as START). Recalibrating
+// the same band, a free slot, or a calibration no other band uses start at once.
+static void dt_cal_start(uint8_t range) {
+  if (range == DT_CAL_PRESETS && !U.cal_armed) {   // the row is there only with a band chosen
+    freq_t lo, hi;
+    dt_view_range(dt_band, &lo, &hi);
+#ifdef DT_V2
+    int s = DT_CAL_BAND_SLOT;
+#else
+    int s = dt_band_only_slot(lo, hi);
+#endif
+    const properties_t *p = get_properties(s);   // a slot without CALSTAT_APPLY is no band's: n stays 0
+    if (p && (p->_cal_frequency0 != lo || p->_cal_frequency1 != hi)) {
+      int n = 0, first = 0;
+      for (int b = 0; b < DT_BAND_COUNT; b++)
+        if (b != dt_band && dt_band_cal_slot(b) == s && !n++) first = b;
+      if (n) {
+        strcpy(dt_cal_warn, "Replaces what "); strcat(dt_cal_warn, dt_bands[first].name);
+        strcat(dt_cal_warn, n > 1 ? " and others use" : " uses");
+        strcat(dt_cal_warn, ". START again.");
+        U.cal_armed = 1; U.dirty = true; return;
+      }
+    }
+  }
+  U.cal_armed = 0;
+  dt_cal_begin(range);
 }
 
 // The SHORT step showed the OPEN was really a LOAD: back to step 1
@@ -1809,7 +1839,7 @@ static void dt_select(void) {
     break;
   }
   case V_BANDS:     dt_open_band(dt_groups[U.group].first + U.sel); break;
-  case V_CAL_SETUP: dt_cal_begin(U.sel); break;
+  case V_CAL_SETUP: dt_cal_start(U.sel); break;
   case V_CAL_STEP:  if (!U.cal_busy) dt_cal_measure(); break;
   case V_CAL_DONE:  dt_open_check(); break;
   case V_SETTINGS:
@@ -1913,7 +1943,7 @@ static void dt_move(int dir) {
   }
   int n = dt_list_len();
   if (!n) return;
-  U.del_armed = 0; U.sd_armed = 0; U.sd_msg = NULL; U.dfu_armed = 0;
+  U.del_armed = 0; U.sd_armed = 0; U.sd_msg = NULL; U.dfu_armed = 0; U.cal_armed = 0;
   U.sel = (U.sel + n + (dir > 0 ? 1 : -1)) % n;
   U.dirty = true;
 }
