@@ -1745,6 +1745,23 @@ int main(int argc, char **argv) {
              slots[1]._reserved == DT_CAL_IMPORTED && slots[1]._cal_frequency1 == 30000000 &&
              slots[2]._reserved == DT_CAL_IMPORTED && slots[2]._cal_frequency1 == 500000000);
     }
+    printf("20d. The band list shows each band calibration's own slot\n");
+    // dt_slot_name() used one buffer for every "SLOT n", and the list keeps a pointer per row:
+    // every row made here showed the last slot written (6m and 2m both "SLOT 4" on an H4).
+    { char b[160], want6[8], want2[8];
+      for (int i = 0; i < SAVEAREA_MAX; i++) slot_used[i] = false;
+      BAND_ONLY(11); BAND_ONLY(10);                                          // 2m, then 6m
+      int s2 = dt_band_cal_slot(11), s6 = dt_band_cal_slot(10);
+      snprintf(want2, sizeof want2, "SLOT %d", s2); snprintf(want6, sizeof want6, "SLOT %d", s6);
+      U.group = 1; dt_go(V_BANDS, 0); dt_build_model();                     // VHF / UHF: 6m is row 0, 2m row 1
+      const char *v6 = M.items[10 - DT_BAND_VU_FIRST].value, *v2 = M.items[11 - DT_BAND_VU_FIRST].value;
+      expect("2m and 6m are in two different slots made here", s2 >= 0 && s6 >= 0 && s2 != s6 &&
+             slots[s2]._reserved == 0 && slots[s6]._reserved == 0);
+      snprintf(b, sizeof b, "6m's row shows its own slot (%s, wants %s)", v6 ? v6 : "-", want6);
+      expect(b, v6 && strcmp(v6, want6) == 0);
+      snprintf(b, sizeof b, "2m's row shows its own slot (%s, wants %s)", v2 ? v2 : "-", want2);
+      expect(b, v2 && strcmp(v2, want2) == 0);
+    }
     #undef IMPORT
     #undef FACTORY
     #undef BAND_ONLY

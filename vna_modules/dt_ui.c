@@ -244,10 +244,12 @@ static bool dt_own_cal(void) {
   return false;
 }
 
-// Name for a saved slot: preset name if it is one of ours, else "SLOT n"
+// Name for a saved slot: preset name if it is one of ours, else "SLOT n". One buffer per slot:
+// the band list keeps the pointer for every row, so a shared one showed every row the last slot.
 static const char *dt_slot_name(int slot) {
-  static char buf[8];
-  if (slot < 0) return NULL;
+  static char name[SAVEAREA_MAX][8];
+  if (slot < 0 || slot >= SAVEAREA_MAX) return NULL;
+  char *buf = name[slot];
   { const properties_t *p = get_properties(slot);
     if (p && p->_reserved == DT_CAL_STARTER) return "STARTER"; }
   for (int i = 0; i < DT_CAL_PRESETS; i++)
