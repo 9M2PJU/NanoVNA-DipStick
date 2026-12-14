@@ -151,8 +151,13 @@ void chThdSleepMilliseconds(int ms);
 //------------------------------------------------------------------------------
 // Screen (portrait rendering into spi_buffer, sent with lcd_bulk)
 //------------------------------------------------------------------------------
+#ifdef DISPLAY_ST7796
 #define LCD_WIDTH  480               // landscape, as the touch panel reports
 #define LCD_HEIGHT 320
+#else
+#define LCD_WIDTH  320               // 2.8" V2_2
+#define LCD_HEIGHT 240
+#endif
 #define SPI_BUFFER_SIZE 2048         // pixels: the V2's two 1024-pixel DMA buffers as one
 extern uint16_t ili9341_spi_buffers[SPI_BUFFER_SIZE];   // V2 globals are not name-mangled
 #define spi_buffer ili9341_spi_buffers
@@ -190,6 +195,9 @@ int  touch_check(void);
 #define ui_mode_normal dt_ui_mode_normal
 void touch_position(int *x, int *y);           // landscape pixels, calibrated
 void ui_touch_cal_exec(void);
+#ifndef DISPLAY_ST7796
+int  dt_touch_needs_cal(void);              // 2.8": touch still on the V2 default, never calibrated here
+#endif
 bool dt_console_waiting(void);                 // a USB command waits for the screen: never, on the V2
 void ui_mode_normal(void);
 void ui_enter_dfu(void);                       // warm reset into the bootloader

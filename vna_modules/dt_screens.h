@@ -151,45 +151,67 @@ typedef struct {
 void dt_screen_build(const dt_model_t *m);
 
 // Layout constants shared with touch handling
+// DT_SMALL: the 2.8" V2_2 panel (240 x 320 portrait). Same pixel pitch as the
+// 4" panels (~143 PPI), so type keeps its size and the layout loses rows instead.
+#define DT_SMALL      (DT_H < 400)
+#if DT_SMALL
+int dt_help_pages(const char *note);   // pages the help text takes (the help screen draws page m->sel)
+#endif
 #define DT_STATUS_H   22
 #ifdef DT_FV2
 #define DT_KEYS_Y     468                            // taller keys (64 against 36) and 24 more lines for lists, notes and help
+#elif DT_SMALL
+#define DT_KEYS_Y     (DT_H - 36)                    // 2.8" V2_2: the same 36-line keys, at the bottom
 #else
 #define DT_KEYS_Y     444
 #endif
 #define DT_KEYS_H     (DT_H - DT_KEYS_Y)
 #define DT_MENU_ROW_H 36
+#define DT_HERO_H     (DT_SMALL ? 92 : 100)               // big-number card
 #define DT_CHECK_ROW_H    29                              // Antenna Check detail rows
+#if DT_SMALL                                              // BAND EDGES is dropped: TARGET is row 4
+#define DT_CHECK_TARGET_Y (DT_STATUS_H + DT_HERO_H + 3 * DT_CHECK_ROW_H)
+#else
 #define DT_CHECK_TARGET_Y (DT_STATUS_H + 100 + 4 * DT_CHECK_ROW_H)   // the TARGET row
+#endif
 #define DT_CHECK_MODE_H   24                              // indented MODE sub-row under TARGET
 #define DT_CHECK_MODE_Y   (DT_CHECK_TARGET_Y + DT_CHECK_ROW_H)
-#define DT_CABLE_LEN_H    100                             // Cable Check length card
+#define DT_CABLE_LEN_H    (DT_SMALL ? 92 : 100)           // Cable Check length card
 #define DT_CABLE_COAX_Y   (DT_STATUS_H + DT_CABLE_LEN_H)  // the COAX row under it
 // Coax row under a touch while the selector is open: 0..n-1,
 // -1 on the box but not a row (the heading), -2 outside the box
 int dt_coax_hit(const dt_model_t *m, int x, int y);
 // Charts: plot area (SWR and R/X use a frame inside it, Smith the whole height)
+#if DT_SMALL
+#define DT_CHART_Y    96
+#define DT_CHART_H    188
+#define DT_CHART_PX   10
+#define DT_CHART_PY   (DT_CHART_Y + 4)
+#define DT_CHART_PW   220
+#define DT_CHART_PH   162
+#else
 #define DT_CHART_Y    116
 #define DT_CHART_H    296
 #define DT_CHART_PX   12                                // SWR, R/X frame
 #define DT_CHART_PY   (DT_CHART_Y + 4)
 #define DT_CHART_PW   296
 #define DT_CHART_PH   270
+#endif
 // Sample nearest a touch on the chart, or -1
 int dt_chart_hit(const dt_model_t *m, int x, int y);
 
 // Frequency keypad: 3 x 4 grid of 1-9, ".", 0, backspace
 #define DT_KP_LEN     10
 #define DT_KP_MIN     10000                             // 10 kHz
-#define DT_KP_Y       128
-#define DT_KP_ROW_H   76
+#define DT_KP_Y       (DT_SMALL ? 100 : 128)
+#define DT_KP_ROW_H   (DT_SMALL ? 46 : 76)
 // Key under a touch: '0'-'9', '.', '<' (backspace) or 0 for none
 char dt_kp_key_at(int x, int y);
 // Custom velocity-factor keypad (same grid): 0..11, or -1
 int dt_vf_key_at(int x, int y);
 #define DT_KEY_DOWN   "\x01"
 #define DT_KEY_UP     "\x02"
-#define DT_LIST_ROW_H 38
+#define DT_LIST_ROW_H (DT_SMALL ? 30 : 38)
 // Which soft key a touch at x falls on (0..3), given the model's key layout
 // Star rating for a band's best SWR: 5 at 1.2 or lower, 4 to 1.5, 3 to 2.0,
 // 2 to 2.5, 1 to 3.0, 0 above 3

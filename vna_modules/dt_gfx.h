@@ -14,11 +14,16 @@
 #include <stdbool.h>
 #include "dt_fonts.h"
 
+#ifdef DT_V2_28
+#define DT_W 240                              // the 2.8" V2_2 (ILI9341, 240 x 320 portrait): see DT_SMALL
+#define DT_H 320
+#else
 #define DT_W 320
 #ifdef DT_FV2
 #define DT_H 532                              // the F V2's 800 lines at one and a half: all but two of them used
 #else
 #define DT_H 480
+#endif
 #endif
 
 // The screens are laid out on a 320 x 480 grid. A denser panel draws the same layout with
