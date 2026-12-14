@@ -147,6 +147,10 @@ int main(void) {
     }
   cand[0] &= (uint16_t)~((1u << 11) | (1u << 12) | (1u << 13) | (1u << 14) | (1u << 15));
   cand[2] &= (uint16_t)~((1u << 14) | (1u << 15));
+  /* Probe 3: the three key pins too (PC7, PC8, PC9). DipStick holds them low and waits for a high,
+     as the 3.1 board's keys need. If the 3.2 knob is a rotary encoder that switches these pins to
+     ground, it can only show while they are pulled up. */
+  cand[2] |= (uint16_t)((1u << 7) | (1u << 8) | (1u << 9));
 
   char b[64], *p;
   fill(0, 0, LCD_W, LCD_H, C_BG);
@@ -163,15 +167,14 @@ int main(void) {
   int live_y = row_y;
 
   int y = LCD_H - 150;
-  text(LCD_W / 2, y,       &dt_font_small, C_TEXT,  C_BG, 1, "1. Press the knob once: that clears MOVED.");
-  text(LCD_W / 2, y + 22,  &dt_font_small, C_TEXT,  C_BG, 1, "2. Turn the knob slowly, five clicks each way.");
-  text(LCD_W / 2, y + 44,  &dt_font_small, C_TEXT,  C_BG, 1, "3. Post a photo in issue 52. Then plug in the");
-  text(LCD_W / 2, y + 66,  &dt_font_small, C_TEXT,  C_BG, 1, "charger, wait ten seconds, and post another.");
+  text(LCD_W / 2, y,       &dt_font_small, C_TEXT,  C_BG, 1, "1. Switch on and do not touch the knob for 5 s.");
+  text(LCD_W / 2, y + 22,  &dt_font_small, C_TEXT,  C_BG, 1, "2. Turn it slowly, five clicks each way. No press.");
+  text(LCD_W / 2, y + 44,  &dt_font_small, C_TEXT,  C_BG, 1, "3. Post a photo in issue 52. Then press the knob");
+  text(LCD_W / 2, y + 66,  &dt_font_small, C_TEXT,  C_BG, 1, "three times and post one more photo.");
   text(LCD_W / 2, y + 96,  &dt_font_small, C_MUTED, C_BG, 1, "Nothing was written to the unit. To go back, use");
   text(LCD_W / 2, y + 118, &dt_font_small, C_MUTED, C_BG, 1, "the stock update.bin and update.all as usual.");
 
   clear_all();
-  int clears = 0, mid_was = 0;
   for (;;) {
     /* Battery pin with the switch pin low, then high; then PA15 back to a plain input */
     PIN_LO(GPIOA, 15); pin_mode(GPIOA, 15, PM_OUT2); delay_ms(15); bat_lo = adc_mv(10);
@@ -188,9 +191,7 @@ int main(void) {
     for (int i = 0; i < 5; i++) held_hi[i] = (uint16_t)(G_IDR(port_base[i]) & cand[i]);
     watch_pins(140, moved_dn);
 
-    int k = buttons(), mid = (k & BTN_MID) != 0;
-    if (mid_was && !mid) { clear_all(); clears++; }   /* on letting go, so the press itself is not counted */
-    mid_was = mid;
+    int k = buttons();                                /* read while the key pins are pulled down, as DipStick reads them */
 
     row_y = live_y;
     for (int i = 0; i < 5; i++) {                     /* one hex digit is four pins */
@@ -219,8 +220,7 @@ int main(void) {
       *--p = 0;
       row(an[g], b, C_TEXT);
     }
-    p = fmt_int(b, clears); memcpy(p, " CLEARS  ", 9); p += 9;
-    p = fmt_int(p, (int32_t)(now_ms() / 1000u)); memcpy(p, " S", 3);
+    p = fmt_int(b, (int32_t)(now_ms() / 1000u)); memcpy(p, " S", 3);
     row("Running for", b, C_TEXT);
   }
 }
