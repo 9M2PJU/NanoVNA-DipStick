@@ -29,7 +29,19 @@ PR_VERSION = 1
 PR_SRCS  = probe.c ../NANOVNA_F_V2/hw.c ../NANOVNA_F_V2/startup.c ../NANOVNA_F_V2/dt_fonts_x15.c
 PR_OUT   = build/NanoVNA-F_DipStick-probe-$(PR_VERSION)
 
-.PHONY: all dipstick probe clean
+# The start test (says with the buzzer and the light how far a unit gets, then tries the screen three ways): make start
+ST_VERSION = 1
+ST_SRCS  = start.c ../NANOVNA_F_V2/hw.c ../NANOVNA_F_V2/startup.c ../NANOVNA_F_V2/dt_fonts_x15.c
+ST_OUT   = build/NanoVNA-F_DipStick-start-test-$(ST_VERSION)
+start: $(ST_OUT).bin
+$(ST_OUT).elf: $(ST_SRCS) ../NANOVNA_F_V2/hw.h link.ld
+	@mkdir -p build
+	$(CC) $(CFLAGS) -DF_START_VERSION=\"$(ST_VERSION)\" $(LDFLAGS) -o $@ $(ST_SRCS)
+$(ST_OUT).bin: $(ST_OUT).elf
+	$(OBJCOPY) -O binary $< $@
+	$(SIZE) $<
+
+.PHONY: all dipstick probe start clean
 all: $(OUT).bin
 dipstick: $(DS_OUT).bin
 probe: $(PR_OUT).bin
