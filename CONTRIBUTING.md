@@ -26,6 +26,45 @@ to. "All pass" with the file name and your hardware version is as useful as a
 bug report. The checks, a form to copy, and what a version needs before it is
 released are in [RELEASING.md](RELEASING.md).
 
+**Before you start**
+
+- Use the same unit, the same test load and the same calibration for the build
+  and for main, and check the calibration first (HF, VHF/UHF, LoRa and ADS-B
+  are calibrated separately). A 100 ohm resistor on an SMA plug is a cheap,
+  good load. State the load and the figure you got on main next to the build
+  under test.
+- Read the screen first, then send at most one USB command, then read again.
+  Never send USB commands while someone is reading a screen. Say whether any
+  USB command was sent before a reading.
+
+**USB commands and Tune / Antenna Check (NanoVNA-H)**
+
+After a USB shell `scan` (or `capture` and similar), Tune and Antenna Check can
+keep changing frequency while SWR and impedance stay frozen (issue 174). Send
+`resume` once over USB to clear it, or power cycle. Read those screens after a
+clean power cycle, before any USB command, and say so if you saw a difference
+after USB commands.
+
+**Flashing the 2.8" H (DipStick Lite)**
+
+Check the file's sha256 against the release or CI artifact, send `reset dfu`
+over USB (or hold the DFU key combination), then:
+
+```
+dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D <image>.bin
+```
+
+Calibration and settings normally survive, but check your calibration
+afterwards. If you plan to read Tune, don't send USB commands straight after
+flashing.
+
+**What to put in a report**
+
+```
+Image: <file> (<bytes>, sha256 <first 8 characters>); unit: <H or H4, hardware
+version>; load and main reading: <...>; checked: <list>; not checked: <list>.
+```
+
 ## Sending code
 
 1. Fork the repository and make a branch.
@@ -41,6 +80,8 @@ released are in [RELEASING.md](RELEASING.md).
    mkdir -p out && ./dt_sim
    ```
    It must end with `ALL PASSED`. Screenshots of every screen land in `out/`.
+   The simulator does not exercise the USB shell, so a change that touches
+   `scan`, `capture`, `reset` or sweep control needs a run on a unit.
    DipStick Lite has its own: `gcc -O1 -w -o dtl_sim dtl_sim.c -lm`, then
    `mkdir -p out_lite && ./dtl_sim`. The exact commands for every build,
    with the sanitizers CI uses, are in `.github/workflows/ci.yml`.
