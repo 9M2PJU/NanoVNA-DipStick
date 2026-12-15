@@ -61,9 +61,7 @@ F V2, see [its README](NANOVNA_F_V2/README.md).
 
 ## Will I lose my calibrations when I install or update?
 
-No, as long as you don't tick "Full chip erase" in STM32CubeProgrammer. On an
-H4 coming from the stock firmware, DipStick imports the calibration that was
-saved there. Calibrations you make in DipStick stay through updates.
+No, as long as you don't tick "Full chip erase" in STM32CubeProgrammer. On an H4 coming from the stock firmware, DipStick imports the calibrations saved there if that firmware keeps them where NanoVNA-D does, as stock 1.2.50 does. Older stock firmware keeps them elsewhere (1.1.01 does): nothing is imported from it, so calibrate each range you use after installing. Calibrations you make in DipStick stay through updates.
 
 ## Do I have to calibrate before I can use it?
 
