@@ -934,12 +934,20 @@ static void dt_flush(int y, int h, const uint16_t *buf) {
   lcd_bulk(0, y, DT_DW, h);   // real pixels (the same as DT_W on the H4)
 }
 
+// The H4's chip has 8 KB more RAM at 0x10000000 (CCM). Only the processor can reach it, not DMA:
+// the display list fits, because it is drawn into spi_buffer and DMA sends that. Cleared at start-up.
+// Never put a buffer there that the screen, SD card, ADC or audio codec DMA reads or writes.
+#if defined(STM32F303xC) && !defined(DT_V2)
+#define DT_CCM __attribute__((section(".ram4_clear")))
+#else
+#define DT_CCM
+#endif
 static void dt_render(void) {
   // DipStick's own drawing memory. (It used to borrow the classic plot's
   // trace_index, but that shrinks with the point count: about 4 KB at 201.)
   // 8020 bytes on the H4; a 64-bit host (the simulator) has bigger primitives
   // (pointers), so it gets the same room for points and text
-  static uint32_t dt_gfx_mem[(8020 + (sizeof(void *) - 4) * 2 * 150) / 4];
+  static uint32_t DT_CCM dt_gfx_mem[(8020 + (sizeof(void *) - 4) * 2 * 150) / 4];
   DT_STEP("render v%d", U.view);
   dt_gfx_set_memory(dt_gfx_mem, sizeof dt_gfx_mem);
   dt_build_model();
