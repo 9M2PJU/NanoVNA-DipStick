@@ -280,11 +280,14 @@ static double complex raw_reading(int part, double f) {
 }
 
 static int glitch;
+// Nothing connected, through an imperfect calibration: |G| nothing_g, and stray_g on every stray_k-th point
+static double nothing_g = 1, stray_g = 1; static int stray_k;
 static void sim_sweep(void) {
   for (int i = 0; i < sweep_points; i++) {
     double f = getFrequency(i);
     double complex g = (cal_status & CALSTAT_APPLY) ? part_gamma(attached, f) : raw_reading(attached, f);
     if (glitch && sweep_points > 50 && (i == 23 || i == 117)) g = -g;   // one-point spikes, as at a generator mode change
+    if (attached == PART_NOTHING) g *= stray_k && i % stray_k == stray_k - 1 ? stray_g : nothing_g;
     measured[0][i][0] = creal(g); measured[0][i][1] = cimag(g);
   }
 }
@@ -993,6 +996,24 @@ int main(int argc, char **argv) {
   attached = PART_NOTHING; loop_once(); dt_build_model(); expect("open detected", M.flags & DTM_OPEN); shot("check_open");
   attached = PART_LOAD; loop_once(); dt_build_model(); expect("flat response detected", M.flags & DTM_FLAT);
   expect("dummy load does not earn the stamp", !M.stamp);
+  printf("6b. No load through a calibration that isn't perfect (#170)\n");
+  attached = PART_NOTHING; stray_k = sweep_points; stray_g = 0.984;   // the last point under 0.99, as on MURS on a real H4
+  loop_once(); dt_build_model(); expect("one stray point under 0.99: still No load", M.flags & DTM_OPEN);
+  stray_k = 5; stray_g = 0.987;                                       // a fifth of them, as on 70cm in #170
+  loop_once(); dt_build_model(); expect("a fifth of the points just under 0.99: No load", M.flags & DTM_OPEN);
+  stray_k = 0; nothing_g = 0.93;                                      // every point, as LoRa 433 on a real H4's factory calibration
+  loop_once(); dt_build_model(); expect("every point at 0.93 (SWR 28): HI, steadily, as before", !(M.flags & DTM_OPEN) && M.swr > 20);
+  nothing_g = 1;
+  { dt_result_t r; int b0 = dt_band, hi = 0;                          // the analysis alone: drawing edges past 10:1 needs #136
+    attached = PART_ANTENNA; res[0] = (typeof(res[0])){14.2e6, 50, 1000};   // a magnetic loop: narrow and deep
+    sim_sweep(); dt_analyze(&r);
+    for (int i = 0; i < sweep_points; i++) hi += hypotf(measured[0][i][0], measured[0][i][1]) > 0.99f;
+    expect("magnetic loop: most points over 0.99, and its dip is still found", frequency0 < 14.2e6 && frequency1 > 14.2e6
+           && hi > sweep_points / 2 && !(r.flags & DTM_OPEN) && fabs((double)r.f_dip - 14.2e6) < 10e3);
+    res[0] = (typeof(res[0])){14.05e6, 60, 12};                       // the 20m dipole, seen on 17m
+    dt_select_band(6); sim_sweep(); dt_analyze(&r);
+    expect("20m dipole on 17m: HI with its dip below the band, not No load", !(r.flags & DTM_OPEN) && r.swr > 10 && (r.flags & DTM_DIP_BELOW));
+    dt_select_band(b0); dt_band = b0; }
   attached = PART_ANTENNA; res[0] = (typeof(res[0])){14.05e6, 60, 12};
 
   printf("7. Multi-band scan: fan dipole on 40/20/15m\n");

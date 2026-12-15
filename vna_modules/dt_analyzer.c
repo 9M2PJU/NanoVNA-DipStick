@@ -260,11 +260,16 @@ int dt_mode_cycle(int dir) {
 #define DT_BW_EDGE_LO  0x08  // 2:1 region runs off the low end of the sweep
 #define DT_BW_EDGE_HI  0x10  // 2:1 region runs off the high end of the sweep
 #define DT_FLAT        0x20  // no real dip (dummy load, broadband or very lossy feedline)
-#define DT_OPEN        0x40  // total reflection everywhere: open / short / nothing connected
+#define DT_OPEN        0x40  // total reflection on most of the sweep: open / short / nothing connected
 #define DT_VALID       0x80
 
 #define DT_SWR_OK      2.0f
 #define DT_FLAT_DELTA  0.05f
+// "No load" when most points reflect everything (|G| over 0.99, an infinite SWR) and none dips under
+// 10:1. Not "every point": one stray point under 0.99, or a calibration's own error on a few, turned
+// an open port into HI, steadily or sweep by sweep (#170). A dip under 10:1, even a narrow one (a
+// magnetic loop), is an antenna; a 20m dipole seen on 17m reads about 0.96 and stays HI.
+#define DT_OPEN_SWR    10.0f
 
 static struct {
   freq_t f_dip;
@@ -291,16 +296,17 @@ static freq_t dt_cross(int i, int j, float level) {
 static void prepare_dt_analyzer(uint8_t type, uint8_t update_mask) {
   (void)type;
   if (!(update_mask & MEASURE_UPD_SWEEP)) return;
-  int n = sweep_points, imin = 0;
+  int n = sweep_points, imin = 0, nfull = 0;
   float smin = INFINITY, smax = 0.0f;
   for (int i = 0; i < n; i++) {
     float s = dt_swr_at(i);
+    if (vna_isinff(s)) nfull++;                      // reflects everything
     if (s < smin) { smin = s; imin = i; }
     if (s > smax) smax = s;
   }
   dt.flags = DT_VALID;
   dt.swr = smin;
-  if (vna_isinff(smin)) {                            // nothing usable to measure
+  if (2 * nfull > n && smin >= DT_OPEN_SWR) {        // nothing usable to measure
     dt.flags |= DT_OPEN;
     return;
   }
