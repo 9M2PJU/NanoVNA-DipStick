@@ -42,6 +42,37 @@
 - **Calibrate shows what is done.** A range calibrated on this unit is listed
   in green, and so is This band only when the band has a calibration of its
   own. The note under the list says it for the highlighted row.
+- **New: PORT 2 screens, under Advanced.** They measure what gets from PORT 1 to
+  PORT 2.
+  - **Loss / Gain**: the curve in dB with a marker, the loss or gain at the
+    marker and the least loss in the sweep. BAND shows the band as Antenna
+    Check sweeps it, WIDE a third of its frequency to three times it.
+  - **Filter Check**: connect a filter between the ports and press MEASURE. It
+    says whether it is a band-pass, low-pass, high-pass or notch, how much
+    your band loses in it, where it passes (down 3 dB at the edges), and what
+    it does at half, twice and three times your frequency. Two sweeps: a wide
+    one for the shape, a close one for the edges.
+  - **Choke Check**: a common-mode choke between the two center pins, and how
+    many dB it blocks on each HF band, 160m to 10m, with a rating and the
+    impedance that goes with it (30 dB is about 3 k ohm).
+
+  Readings under about -60 dB are shown as "under -60 dB": the H4 cannot
+  tell less than that from nothing.
+- **New: the THRU step of the calibration.** After OPEN, SHORT and LOAD the
+  calibration is saved, and a fourth step offers to measure a cable joining
+  PORT 1 to PORT 2. It is optional: SKIP leaves the calibration as it is. A
+  PORT 2 screen that finds its calibration without it asks for it and adds it
+  with one reading, to a starter calibration as well. If PORT 2 hears nothing
+  (no cable), it says so and keeps the calibration as it was.
+- **Calibration steps: a tap on the highlighted step measures.** The row has
+  a "now" arrow and looks like a button, and tapping it did nothing, so a
+  calibration could be tapped through without ever being measured.
+- **Calibrate: CLEAR removes one calibration.** On a row that is calibrated
+  on this unit, CLEAR (twice) removes it. A band that used it then uses the
+  next calibration that covers it, and a range left with nothing gets its
+  starter back.
+- **A band's own calibration reads BAND ONLY** in the band lists. It used to
+  read "SLOT 5".
 - **Fixed: a typed 0 on the number pad was called "too high".**
 - **Fixed: a band list could name another calibration than the one the band
   was measured with.** A band is swept half a band wider than its edges, and

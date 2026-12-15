@@ -97,6 +97,20 @@ bool caldata_verify(uint32_t id) {
   return memcmp((const void *)calibration_slot_area(id), &current_props, sizeof(properties_t)) == 0;
 }
 
+#ifdef NANOVNA_F303
+// DipStick: remove one saved calibration (Calibrate > CLEAR). Erasing the slot's first page takes
+// its magic word with it, so get_properties() no longer finds it; the next save into the slot
+// erases the rest.
+void caldata_clear(uint32_t id) {
+  if (id >= SAVEAREA_MAX)
+    return;
+  flash_erase_pages(calibration_slot_area(id), FLASH_PAGESIZE);
+  checksum_ok &= (uint8_t)~(1 << id);
+  if (lastsaveid == id)
+    lastsaveid = NO_SAVE_SLOT;
+}
+#endif
+
 const properties_t * get_properties(uint32_t id) {
   if (id >= SAVEAREA_MAX)
     return NULL;

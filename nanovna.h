@@ -1036,6 +1036,9 @@ typedef struct {
 // DT-2.0: "Custom range", a band whose edges the user types. On the H4 first: the other models
 // build without it, so their files stay as they are until it has been tested here.
 #define DT_CUSTOM_RANGE
+// DT-2.0: the PORT 2 screens (Loss / Gain, Filter Check, Choke Check) and the THRU step they
+// need. H4 only, for the same reason.
+#define DT_S21
 #endif
 #ifdef DT_CUSTOM_RANGE
 // The custom range is one more row of dt_bands[], after the presets. dt_band_lo/hi give its
@@ -1135,6 +1138,23 @@ float dt_cable_loss_at(freq_t f);   // one-way loss (dB) at f in the last sweep
 int   dt_coaxtest_open(dt_cable_t *c);
 float dt_coaxtest_z0(dt_cable_t *c);
 int  dt_cal_slot_for(freq_t lo, freq_t hi);
+#ifdef DT_S21
+// PORT 2 (S21): loss or gain through whatever joins PORT 1 to PORT 2
+float dt_s21_db(int i);                      // sweep point i, in dB
+float dt_s21_db_at(freq_t f);                // at a frequency inside the sweep
+void  dt_s21_window(int b, int wide, freq_t *lo, freq_t *hi);
+int   dt_s21_slot(freq_t lo, freq_t hi, freq_t wlo, freq_t whi, int need_thru);
+// What a sweep through a filter looks like
+enum { DT_FILT_NOSIG = 1, DT_FILT_FLAT, DT_FILT_BAND, DT_FILT_LOW, DT_FILT_HIGH, DT_FILT_NOTCH };
+typedef struct {
+  uint8_t type;                // DT_FILT_*
+  float peak_db;               // the least loss in the sweep
+  float notch_db;              // DT_FILT_NOTCH: the most loss
+  freq_t f_peak, f_notch;
+  freq_t f_lo, f_hi;           // the 3 dB edges that were found (band-pass and notch: both; low-pass: f_hi; high-pass: f_lo)
+} dt_filter_t;
+void  dt_filter_analyze(dt_filter_t *r, float ref);   // ref: the least loss to measure 3 dB down from (-200: this sweep's own)
+#endif
 // One sweep point: reflection (gamma) and impedance R + jX in ohms
 void  dt_point(int i, float *gr, float *gi, float *r, float *x);
 // SWR and impedance R + jX at the sweep point nearest f
@@ -1605,6 +1625,7 @@ get_sweep_frequency(uint16_t type)
 
 int caldata_save(uint32_t id);
 bool caldata_verify(uint32_t id);
+void caldata_clear(uint32_t id);     // DipStick on the H4: remove one saved calibration (Calibrate > CLEAR)
 int caldata_recall(uint32_t id);
 const properties_t *get_properties(uint32_t id);
 

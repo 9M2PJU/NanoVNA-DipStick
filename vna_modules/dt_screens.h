@@ -11,6 +11,9 @@
 // has been tried on its own hardware.
 #ifndef DT_V2
 #define DT_CAL_EVERYTHING     // a fourth range in Calibrate: one rough calibration over 1.5 to 1000 MHz
+#ifndef DT_S21
+#define DT_S21                // the PORT 2 screens (Loss / Gain, Filter Check, Choke Check) and the THRU step
+#endif
 #endif
 
 typedef struct {
@@ -35,9 +38,11 @@ enum {
   DT_SCR_CABLE,        // cable length, loss and far end
   DT_SCR_HELP,         // help text for a screen (note), paragraphs split by '\n'
   DT_SCR_COAXT,        // Coax Test: length, open, short, Z0 and VF
+  DT_SCR_FILTER,       // Filter Check: what the filter between the ports passes and blocks (DT_S21)
 };
 
-enum { DT_CHART_SWR = 0, DT_CHART_SMITH, DT_CHART_RX, DT_CHART_COUNT };
+enum { DT_CHART_SWR = 0, DT_CHART_SMITH, DT_CHART_RX, DT_CHART_COUNT,
+       DT_CHART_LOSS = DT_CHART_COUNT };   // Loss / Gain through PORT 2: not one of the charts the CHART key steps through
 
 // Analyzer result flags (same meaning as in dt_analyzer.c)
 #define DTM_DIP_BELOW  0x01
@@ -57,6 +62,14 @@ extern uint8_t dt_help_clipped;      // set by the last help page drawn if any o
 #define MDOT   "\x80"
 #define MINUS  "\x81"
 #define NDASH  "\x83"
+
+// What Filter Check found (the numbers of DT_FILT_* in nanovna.h, which this file does not see)
+#define DTM_FILT_NOSIG 1
+#define DTM_FILT_FLAT  2
+#define DTM_FILT_BAND  3
+#define DTM_FILT_LOW   4
+#define DTM_FILT_HIGH  5
+#define DTM_FILT_NOTCH 6
 
 #define DT_CURVE_MAX  64
 #define DT_CHART_MAX  101
@@ -153,6 +166,24 @@ typedef struct {
 #ifdef DT_CAL_EVERYTHING
   uint8_t cal_rough;           // the calibration just saved is Everything: used only where no other reaches
 #endif
+#ifdef DT_S21
+  uint8_t cal_thru;            // the calibration has the THRU step (cal done), or is at it (cal step 3)
+  // PORT 2 screens. need: 0 ready, 1 the band's calibration has no THRU step, 2 no calibration at all
+  uint8_t s21_need;
+  const char *s21_cal;         // need 1: the calibration the THRU step would be added to
+  // Loss / Gain (a chart: also f0, f1, band_lo, band_hi, chart_n, ca[], mk, mk_f)
+  float loss_mk, loss_pk;      // dB at the marker; the least loss in the sweep
+  uint32_t loss_pk_f;
+  // Filter Check
+  uint8_t fl_state, fl_busy;   // 0 not measured yet, 1 measured
+  uint8_t fl_type;             // DT_FILT_* (dt_analyzer.c)
+  uint8_t fl_inside;           // the band in use is inside the passband
+  float fl_loss;               // dB through it in the band in use (negative: a loss)
+  float fl_peak;               // the least loss anywhere, or a notch's depth
+  uint32_t fl_lo, fl_hi, fl_f; // the 3 dB edges; a notch's deepest point
+  float fl_blk[3];             // dB at half, twice and three times the band's center; above 0: not in the sweep
+  const char *fl_blk_name[3];  // "80m  3.575 MHz"
+#endif
   // about
   const char *version;
 } dt_model_t;
@@ -169,6 +200,8 @@ void dt_screen_build(const dt_model_t *m);
 #endif
 #define DT_KEYS_H     (DT_H - DT_KEYS_Y)
 #define DT_MENU_ROW_H 36
+#define DT_CAL_ROWS_Y 224                             // calibration steps: the rows OPEN, SHORT, LOAD
+#define DT_CAL_ROW_H  38
 #define DT_CHECK_ROW_H    29                              // Antenna Check detail rows
 #define DT_CHECK_TARGET_Y (DT_STATUS_H + 100 + 4 * DT_CHECK_ROW_H)   // the TARGET row
 #define DT_CHECK_MODE_H   24                              // indented MODE sub-row under TARGET

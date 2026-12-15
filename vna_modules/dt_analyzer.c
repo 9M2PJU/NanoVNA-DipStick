@@ -458,6 +458,117 @@ static int dt_find_cal_slot(freq_t lo, freq_t hi) {
 
 int dt_cal_slot_for(freq_t lo, freq_t hi) { return dt_find_cal_slot(lo, hi); }
 
+#ifdef DT_S21
+//------------------------------------------------------------------------------
+// PORT 2 (DT-2.0): loss or gain through whatever joins PORT 1 to PORT 2. Every
+// sweep measures it (measured[1]); it is a loss only with a calibration that has
+// the THRU step (CALSTAT_ET), which divides it by the reading of the bare cable.
+//------------------------------------------------------------------------------
+// Sweep point i in dB (20 log10 |S21|), never under -120
+float dt_s21_db(int i) {
+  float re = measured[1][i][0], im = measured[1][i][1], p = re * re + im * im;
+  return p < 1e-12f ? -120.0f : vna_log10f_x_10(p);
+}
+
+// The same at a frequency inside the sweep, on the line between its two nearest points
+float dt_s21_db_at(freq_t f) {
+  int n = sweep_points;
+  if (n < 2 || f <= frequency0) return dt_s21_db(0);
+  if (f >= frequency1) return dt_s21_db(n - 1);
+  float pos = (float)(f - frequency0) * (float)(n - 1) / (float)(frequency1 - frequency0);
+  int i = (int)pos;
+  if (i > n - 2) i = n - 2;
+  float a = dt_s21_db(i);
+  return a + (dt_s21_db(i + 1) - a) * (pos - (float)i);
+}
+
+// What a PORT 2 screen sweeps for band b. Not wide: the band as it is swept everywhere else,
+// half a band each side. Wide: from a third of its center to a little past three times it, to
+// show a filter's skirts and what it does to the second and third harmonic. The custom range is
+// swept as typed either way.
+void dt_s21_window(int b, int wide, freq_t *lo, freq_t *hi) {
+  freq_t l = dt_band_lo(b), h = dt_band_hi(b), m = (h - l) / 2;
+#ifdef DT_CUSTOM_RANGE
+  if (b == DT_BAND_CUSTOM) m = 0;
+  else
+#endif
+  if (wide) {
+    freq_t c = l / 2 + h / 2;
+    *lo = c / 3; *hi = c * 3 + c / 8;                // (23cm: 4.0e9, still inside 32 bits)
+    return;
+  }
+  *lo = l - m; *hi = h + m;
+}
+
+// The calibration for a PORT 2 sweep of lo..hi: one that covers it (with the THRU step when
+// need_thru). Of those, the one that shows most of the wider window wlo..whi; when two show the
+// same, one made on this unit, then the narrower one, which is the finer.
+int dt_s21_slot(freq_t lo, freq_t hi, freq_t wlo, freq_t whi, int need_thru) {
+  int best = -1, best_rank = 0;
+  freq_t best_cover = 0, best_span = 0;
+  for (int id = 0; id < SAVEAREA_MAX; id++) {
+    const properties_t *p = get_properties(id);
+    if (p == NULL || !(p->_cal_status & CALSTAT_APPLY)) continue;
+    if (need_thru && !(p->_cal_status & CALSTAT_ET)) continue;
+    if (p->_cal_frequency0 > lo || p->_cal_frequency1 < hi) continue;
+    freq_t a = p->_cal_frequency0 > wlo ? p->_cal_frequency0 : wlo, b = p->_cal_frequency1 < whi ? p->_cal_frequency1 : whi;
+    freq_t cover = b > a ? b - a : 0, span = p->_cal_frequency1 - p->_cal_frequency0;
+    int rank = dt_cal_rank(p);
+    if (best < 0 || cover > best_cover || (cover == best_cover && (rank < best_rank || (rank == best_rank && span < best_span)))) {
+      best = id; best_cover = cover; best_rank = rank; best_span = span;
+    }
+  }
+  return best;
+}
+
+// Where the curve crosses `level` between point i (at or above it) and point j next to it (below)
+static freq_t dt_s21_cross(int i, int j, float level) {
+  float a = dt_s21_db(i), b = dt_s21_db(j);
+  float t = a - b > 1e-6f ? (a - level) / (a - b) : 0;
+  freq_t fi = getFrequency(i), fj = getFrequency(j);
+  return fj >= fi ? fi + (freq_t)(t * (float)(fj - fi)) : fi - (freq_t)(t * (float)(fi - fj));
+}
+
+// The shape of the sweep in measured[1]. The passband is where the loss stays within 3 dB of
+// the least loss, walked outward from that point: off both ends of the sweep it is no filter
+// (unless there is a dip of 10 dB or more in it: a notch), off the low end a low-pass, off the
+// high end a high-pass, inside the sweep a band-pass. Under -40 dB everywhere: nothing is
+// connected between the ports. A second, closer sweep of the edges is given the first one's
+// least loss as ref, so its 3 dB points are measured down from the same level.
+void dt_filter_analyze(dt_filter_t *r, float ref) {
+  int n = sweep_points, ip = 0, im = 0;
+  float pk = -200, mn = 200;
+  for (int i = 0; i < n; i++) {
+    float d = dt_s21_db(i);
+    if (d > pk) { pk = d; ip = i; }
+    if (d < mn) { mn = d; im = i; }
+  }
+  r->f_peak = getFrequency(ip);
+  if (ref > -199.0f) pk = ref;
+  r->peak_db = pk;
+  r->notch_db = mn; r->f_notch = getFrequency(im);
+  r->f_lo = frequency0; r->f_hi = frequency1;
+  if (n < 3 || pk < -40.0f) { r->type = DT_FILT_NOSIG; return; }
+  float lim = pk - 3.0f;
+  int a = ip, b = ip;
+  if (dt_s21_db(0) >= lim && dt_s21_db(n - 1) >= lim) {
+    if (mn > pk - 10.0f) { r->type = DT_FILT_FLAT; return; }
+    r->type = DT_FILT_NOTCH;                         // its 3 dB edges, walked out from the deepest point
+    a = b = im;
+    while (a > 0 && dt_s21_db(a) < lim) a--;
+    while (b < n - 1 && dt_s21_db(b) < lim) b++;
+    r->f_lo = dt_s21_cross(a, a + 1, lim);
+    r->f_hi = dt_s21_cross(b, b - 1, lim);
+    return;
+  }
+  while (a > 0 && dt_s21_db(a - 1) >= lim) a--;
+  while (b < n - 1 && dt_s21_db(b + 1) >= lim) b++;
+  if (a > 0) r->f_lo = dt_s21_cross(a, a - 1, lim);
+  if (b < n - 1) r->f_hi = dt_s21_cross(b, b + 1, lim);
+  r->type = a == 0 ? DT_FILT_LOW : b == n - 1 ? DT_FILT_HIGH : DT_FILT_BAND;
+}
+#endif // DT_S21
+
 //------------------------------------------------------------------------------
 // Cable Check. With the far end open, a cable's reflection keeps its size but
 // its phase turns steadily with frequency: the slope gives the round-trip delay,
@@ -759,14 +870,25 @@ int dt_cal_repair(void) {
   #define DT_BAD_SET(idx, v) do { if (v) bad[(idx) >> 3] |= (uint8_t)(1u << ((idx) & 7)); else bad[(idx) >> 3] &= (uint8_t)~(1u << ((idx) & 7)); } while (0)
   int n = cal_sweep_points, fixed = 0;
   if (n > SWEEP_POINTS_MAX) n = SWEEP_POINTS_MAX;
+#ifdef DT_S21
+  // ...and the transmission term, when the calibration has the THRU step. It is 1 / (the THRU
+  // reading), of any size, so it is judged against its own size: more than 30% off the median.
+  for (int k = 0; k < ((cal_status & CALSTAT_ET) ? 4 : 3); k++) {
+#else
   for (int k = 0; k < 3; k++) {                      // directivity, source match, tracking
+#endif
     float (*x)[2] = current_props._cal_data[k];
     for (int i = 0; i < n; i++) {
       float re[7], im[7];
       int lo = i - 3 < 0 ? 0 : i - 3, hi = i + 4 > n ? n : i + 4, m = 0;
       for (int j = lo; j < hi; j++, m++) { re[m] = x[j][0]; im[m] = x[j][1]; }
+#ifdef DT_S21
+      float mr = dt_med7(re, m), mi = dt_med7(im, m), dr = x[i][0] - mr, di = x[i][1] - mi;
+      DT_BAD_SET(i, dr * dr + di * di > (k < 3 ? 0.01f : 0.09f * (mr * mr + mi * mi)));
+#else
       float dr = x[i][0] - dt_med7(re, m), di = x[i][1] - dt_med7(im, m);
       DT_BAD_SET(i, dr * dr + di * di > 0.01f);
+#endif
     }
     for (int i = 0; i < n; i++) {
       if (!DT_BAD_GET(i)) continue;

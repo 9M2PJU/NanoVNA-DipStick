@@ -52,6 +52,14 @@ enum { TRC_LOGMAG = 0, TRC_SMITH = 3, TRC_SWR = 6, TRC_R = 9, TRC_X = 10 };
 #define CALSTAT_ED 0x01
 #define CALSTAT_ES 0x20
 #define CALSTAT_ER 0x40
+#define CALSTAT_LOAD  0x01      // as nanovna.h: what was measured (until cal_done turns it into terms)
+#define CALSTAT_OPEN  0x02
+#define CALSTAT_SHORT 0x04
+#define CALSTAT_THRU  0x08
+#define CALSTAT_ISOLN 0x10
+#define CALSTAT_ET    0x80
+#define ETERM_ER 2
+#define ETERM_ET 3
 #define REDRAW_PLOT 0x01
 #define REDRAW_ALL  0x02
 #define UI_NORMAL 0
@@ -82,6 +90,7 @@ typedef struct { freq_t lo, hi; const char *name; } dt_band_t;
 #define DT_BAND_SVC_FIRST  19
 #ifndef DT_V2
 #define DT_CUSTOM_RANGE         // as nanovna.h: the H4 has the custom range, the ports do not yet
+#define DT_S21                  // and the PORT 2 screens
 #endif
 #ifdef DT_CUSTOM_RANGE
 #define DT_BAND_CUSTOM    DT_BAND_COUNT
@@ -97,6 +106,10 @@ typedef struct { uint8_t flags, stamp; float swr, r, x; freq_t f_dip, bw_lo, bw_
 extern const dt_band_t dt_bands[DT_BANDS_ALL];
 #ifdef DT_CUSTOM_RANGE
 extern freq_t dt_custom_lo, dt_custom_hi;
+#endif
+#ifdef DT_S21                   // as nanovna.h
+enum { DT_FILT_NOSIG = 1, DT_FILT_FLAT, DT_FILT_BAND, DT_FILT_LOW, DT_FILT_HIGH, DT_FILT_NOTCH };
+typedef struct { uint8_t type; float peak_db, notch_db; freq_t f_peak, f_notch, f_lo, f_hi; } dt_filter_t;
 #endif
 extern int8_t dt_mode;
 extern int8_t dt_itu;
@@ -123,7 +136,7 @@ static int band_mode_set = -1;
 static void si5351_set_band_mode(uint16_t t) { band_mode_set = t; }
 static properties_t slots[SAVEAREA_MAX]; static bool slot_used[SAVEAREA_MAX];
 static uint16_t cal_status; static freq_t cal_frequency0, cal_frequency1; static uint16_t cal_sweep_points;
-static float cal_data[5][SWEEP_POINTS_MAX][2];
+static float cal_data[5][SWEEP_POINTS_MAX][2];   // (the error terms of the calibration in use, as the firmware's cal_data)
 static freq_t frequency0 = 50000, frequency1 = 900000000; static int sweep_points = 101;
 static float measured[2][SWEEP_POINTS_MAX][2];
 static struct { bool enabled; int type; } trace[TRACES_MAX] = {{true, 0}, {true, 0}, {false, 0}, {false, 0}};
@@ -186,10 +199,12 @@ static int load_properties(int id) {
   cal_status = p->_cal_status; cal_frequency0 = p->_cal_frequency0; cal_frequency1 = p->_cal_frequency1;
   cal_sweep_points = p->_cal_sweep_points; frequency0 = p->_frequency0; frequency1 = p->_frequency1; sweep_points = p->_sweep_points;
   current_props._reserved = p->_reserved;
+  memcpy(cal_data, p->_cal_data, sizeof cal_data);   // the terms come with the slot, as on the unit
   return 0;
 }
 static int sim_flash_bad;              // pretend flash did not keep a calibration
 static bool caldata_verify(int id) { return slot_used[id] && !sim_flash_bad; }
+static void caldata_clear(int id) { slot_used[id] = false; }
 static int caldata_save(int id) {
   slots[id] = (properties_t){cal_frequency0, cal_frequency1, frequency0, frequency1, cal_status, sweep_points, cal_sweep_points, current_props._reserved};
   memcpy(slots[id]._cal_data, cal_data, sizeof cal_data);
@@ -225,7 +240,9 @@ static void lcd_bulk(int x, int y, int w, int h) {
 //------------------------------------------------------------------------------
 // Simulated world: an antenna (sum of series-RLC resonances) and the cal parts
 //------------------------------------------------------------------------------
-enum { PART_ANTENNA, PART_OPEN, PART_SHORT, PART_LOAD, PART_NOTHING, PART_CABLE };
+enum { PART_ANTENNA, PART_OPEN, PART_SHORT, PART_LOAD, PART_NOTHING, PART_CABLE,
+       // between PORT 1 and PORT 2:
+       PART_THRU, PART_BPF, PART_LPF, PART_HPF, PART_NOTCH, PART_CHOKE, PART_FLAT };
 // Cable on PORT 1: length, velocity factor, far end (+1 open, -1 short, 0.1 an antenna), loss k*sqrt(MHz) dB per 10 m
 static double cab_len = 10, cab_vf = 0.78, cab_end = 1, cab_k = 0.05, cab_z0 = 50; static int cab_disp;
 static int attached = PART_ANTENNA;
@@ -238,7 +255,28 @@ static double complex antenna_gamma(double f) {
   double complex z = 1.0 / y;
   return (z - 50) / (z + 50);
 }
+// Two-port parts. bpf: a 3-pole band-pass (40m by default); lpf: 7 poles; hpf: 5 poles; notch: a trap
+// 45 dB deep; choke: a parallel R, L, C in series between the ports (what a common-mode choke
+// looks like when its shield joins the two center pins); flat: an attenuator or an amplifier.
+static double bpf_fc = 7.15e6, bpf_bw = 0.56e6, bpf_il = 0.6, lpf_fc = 32e6, hpf_fc = 1.8e6, notch_fc = 14.2e6;
+static double choke_f0 = 14e6, choke_r = 6000, choke_q = 1.2, flat_db = -10, thru_delay = 0.8e-9;
+static double complex part_s21(int part, double f) {
+  double floor = pow(10, -80 / 20.0), m;
+  switch (part) {
+    case PART_THRU:  return cexp(-I * 2 * M_PI * f * thru_delay);
+    case PART_BPF: { double x = (f / bpf_fc - bpf_fc / f) * bpf_fc / bpf_bw; m = pow(10, -bpf_il / 20) / sqrt(1 + pow(x, 6)); break; }
+    case PART_LPF:   m = pow(10, -0.2 / 20) / sqrt(1 + pow(f / lpf_fc, 14)); break;
+    case PART_HPF:   m = pow(10, -0.2 / 20) / sqrt(1 + pow(hpf_fc / f, 10)); break;
+    case PART_NOTCH: { double x = (f / notch_fc - notch_fc / f) * 12; m = fabs(x) / sqrt(1 + x * x); if (m < 0.0056) m = 0.0056; break; }
+    case PART_CHOKE: { double complex z = choke_r / (1 + I * choke_q * (f / choke_f0 - choke_f0 / f)); return 100.0 / (100.0 + z); }
+    case PART_FLAT:  m = pow(10, flat_db / 20); break;
+    default: return floor;                           // a one-port part, or nothing: only what leaks across
+  }
+  if (m < floor) m = floor;
+  return m * cexp(-I * 2 * M_PI * f * 2e-9);
+}
 static double complex part_gamma(int part, double f) {
+  if (part >= PART_THRU) { double m = cabs(part_s21(part, f)); return m >= 1 ? 0 : sqrt(1 - m * m) * cexp(-I * 2 * M_PI * f * 1e-9); }
   switch (part) {
     case PART_OPEN: case PART_NOTHING: return 1;
     case PART_SHORT: return -1;
@@ -296,6 +334,23 @@ static double complex raw_reading(int part, double f) {
   return gain * part_gamma(part, f) * cexp(-I * 2 * M_PI * f * 1.2e-9) + 0.02;
 }
 
+// PORT 2, raw: the receiver's own gain and delay. port2_dead: the cable is not on PORT 2.
+static int port2_dead;
+static double complex raw_s21(int part, double f) {
+  return (port2_dead ? 3e-4 : 0.8) * part_s21(part, f) * cexp(-I * 2 * M_PI * f * 1.5e-9);
+}
+// The transmission term of the calibration in use at f (1 without the THRU step), on the line between its points
+static double complex et_at(double f) {
+  if (!(cal_status & CALSTAT_ET) || cal_sweep_points < 2 || cal_frequency1 <= cal_frequency0) return 1;
+  double pos = (f - cal_frequency0) * (cal_sweep_points - 1) / (double)(cal_frequency1 - cal_frequency0);
+  if (pos < 0) pos = 0;
+  if (pos > cal_sweep_points - 1) pos = cal_sweep_points - 1;
+  int i = (int)pos; if (i > cal_sweep_points - 2) i = cal_sweep_points - 2;
+  double t = pos - i;
+  return (cal_data[CAL_THRU][i][0] + t * (cal_data[CAL_THRU][i + 1][0] - cal_data[CAL_THRU][i][0])) +
+         I * (cal_data[CAL_THRU][i][1] + t * (cal_data[CAL_THRU][i + 1][1] - cal_data[CAL_THRU][i][1]));
+}
+
 static int glitch;
 // Nothing connected, through an imperfect calibration: |G| nothing_g, and stray_g on every stray_k-th point
 static double nothing_g = 1, stray_g = 1; static int stray_k;
@@ -306,19 +361,37 @@ static void sim_sweep(void) {
     if (glitch && sweep_points > 50 && (i == 23 || i == 117)) g = -g;   // one-point spikes, as at a generator mode change
     if (attached == PART_NOTHING) g *= stray_k && i % stray_k == stray_k - 1 ? stray_g : nothing_g;
     measured[0][i][0] = creal(g); measured[0][i][1] = cimag(g);
+    double complex t = raw_s21(attached, f);         // PORT 2: every sweep measures it
+    if (cal_status & CALSTAT_APPLY) t *= et_at(f);
+    measured[1][i][0] = creal(t); measured[1][i][1] = cimag(t);
   }
 }
 static void cal_collect(int type) {
   if (cal_frequency0 != frequency0 || cal_frequency1 != frequency1 || cal_sweep_points != sweep_points) {
     cal_status = 0; cal_frequency0 = frequency0; cal_frequency1 = frequency1; cal_sweep_points = sweep_points;
   }
+  // as main.c: a new reading takes back the terms made from the old one, and the calibration is off until cal_done()
+  static const uint16_t set[5] = {CALSTAT_LOAD, CALSTAT_OPEN, CALSTAT_SHORT, CALSTAT_THRU, CALSTAT_ISOLN};
+  static const uint16_t clr[5] = {0, CALSTAT_ES | CALSTAT_ER, CALSTAT_ES | CALSTAT_ER, CALSTAT_ET, 0};
+  cal_status &= (uint16_t)~(clr[type] | CALSTAT_APPLY); cal_status |= set[type];
   for (int i = 0; i < sweep_points; i++) {
-    double complex g = raw_reading(attached, getFrequency(i));
+    double complex g = type == CAL_THRU ? raw_s21(attached, getFrequency(i)) : raw_reading(attached, getFrequency(i));
     cal_data[type][i][0] = creal(g); cal_data[type][i][1] = cimag(g);
   }
   sim_now += 800;
 }
-static void cal_done(void) { cal_status |= CALSTAT_APPLY; }
+static void cal_done(void) {
+  if ((cal_status & CALSTAT_OPEN) && (cal_status & CALSTAT_SHORT)) { cal_status &= (uint16_t)~(CALSTAT_OPEN | CALSTAT_SHORT); cal_status |= CALSTAT_ES | CALSTAT_ER; }
+  if (cal_status & CALSTAT_THRU) {                   // Et = 1 / (the THRU reading), as eterm_calc_et()
+    for (int i = 0; i < sweep_points; i++) {
+      double complex e = 1.0 / (cal_data[CAL_THRU][i][0] + I * cal_data[CAL_THRU][i][1]);
+      cal_data[CAL_THRU][i][0] = creal(e); cal_data[CAL_THRU][i][1] = cimag(e);
+    }
+    cal_status &= (uint16_t)~CALSTAT_THRU; cal_status |= CALSTAT_ET;
+  }
+  if (!(cal_status & CALSTAT_ET)) for (int i = 0; i < SWEEP_POINTS_MAX; i++) { cal_data[CAL_THRU][i][0] = 1; cal_data[CAL_THRU][i][1] = 0; }
+  cal_status |= CALSTAT_APPLY;
+}
 static void dt_sweep_now(freq_t lo, freq_t hi, uint16_t points) {
   set_sweep_points(points); set_sweep_frequency(ST_START, lo); set_sweep_frequency(ST_STOP, hi); sim_sweep();
 }
@@ -402,14 +475,23 @@ static void expect_view(int v, int sel) {
   char b[96]; snprintf(b, sizeof b, "view %s sel %d (got %s sel %d)", view_name[v], sel, view_name[U.view], U.sel);
   expect(b, U.active && U.view == v && (sel < 0 || U.sel == sel));
 }
-static void act(void) { operation_requested |= OP_LEVER; dt_ui_input(); loop_once(); }
+// The THRU step (DT-2.0, H4) follows LOAD. The sections written before it stop at LOAD, as a
+// PORT 1 user does: for them the harness presses SKIP. The PORT 2 sections switch this off.
+static int thru_auto_skip = 1;
+static void keyl(const char *label);
+static void skip_thru(void) {
+#ifdef DT_S21
+  if (thru_auto_skip && U.active && U.view == V_CAL_STEP && U.cal_step == 3 && !U.cal_busy) { thru_auto_skip = 0; keyl("SKIP"); thru_auto_skip = 1; }
+#endif
+}
+static void act(void) { operation_requested |= OP_LEVER; dt_ui_input(); skip_thru(); loop_once(); }
 static void push(void)      { q_btn = EVT_BUTTON_SINGLE_CLICK; q_release = EVT_BUTTON_SINGLE_CLICK; act(); }
 static void long_push(void) { q_btn = EVT_BUTTON_SINGLE_CLICK; q_release = EVT_BUTTON_DOWN_LONG; act(); }
 static void jog(int d)      { q_btn = d > 0 ? EVT_UP : EVT_DOWN; act(); }
 static void jog_hold(int d, int ms) { hold_mask = d > 0 ? BUTTON_UP : BUTTON_DOWN; hold_until = sim_now + ms; jog(d); hold_until = 0; }   // d > 0: down the screen (wheel signal is swapped in portrait)
 static void tap(int x, int y) {   // portrait coordinates -> landscape touch (default orientation)
   q_touch_x = y; q_touch_y = LCD_HEIGHT - 1 - x; q_touch_phase = 1;
-  operation_requested |= OP_TOUCH; dt_ui_input(); loop_once();
+  operation_requested |= OP_TOUCH; dt_ui_input(); skip_thru(); loop_once();
 }
 // Press the soft key with this label (by name, so a test still presses the same key when the layout changes)
 static void keyl(const char *label) {
@@ -743,6 +825,23 @@ static void custom_type(const char *lo_mhz, const char *hi_mhz) {
 static void custom_reboot(void) {                                 // power off and on: RAM gone, flash and config kept
   memset(&U, 0, sizeof U); dt_band = -1; dt_custom_lo = dt_custom_hi = 0; frequency0 = 50000; frequency1 = 900000000;
   dt_ui_start(); loop_once();
+}
+#endif
+
+#ifdef DT_S21
+// A calibration range through its steps: the THRU measured (thru) or skipped. For the PORT 2 sections.
+static void cal_with(int range, int thru) {
+  dt_band = -1; dt_go(V_CAL_SETUP, range); dt_select();
+  if (U.view == V_CAL_SETUP) dt_select();
+  attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
+  if (thru) { attached = PART_THRU; push(); } else keyl("SKIP");
+  attached = PART_ANTENNA;
+}
+static void help_fits(const char *what, int view) {
+  char n[96];
+  U.help_from = (uint8_t)view; U.view = V_HELP; dt_render();
+  snprintf(n, sizeof n, "help page for %s: all of it shows", what);
+  expect(n, !dt_gfx_overflow() && !dt_help_clipped);
 }
 #endif
 
@@ -1323,7 +1422,11 @@ int main(int argc, char **argv) {
   keyl("MENU"); expect("MENU from a chart opened on the main menu goes back there, even after CHART moved to R + jX", U.view == V_MENU && U.sel == M_SWR);
   push(); long_push(); expect_view(V_MENU, M_SWR);
   { int b = dt_band; dt_band = -1; dt_go(V_MENU, M_SWR); push(); expect_view(V_GROUPS, 0); dt_band = b; }
+#ifdef DT_S21
+  expect("no Classic Mode in the menu", M_COUNT == 9 && A_COUNT == 6 && S_COUNT == 12);
+#else
   expect("no Classic Mode in the menu", M_COUNT == 9 && A_COUNT == 3 && S_COUNT == 12);
+#endif
 
   printf("11a. Advanced: the Smith and R + jX charts and Coax Test, one level down\n");
   dt_go(V_MENU, M_ADV); dt_build_model();
@@ -1332,12 +1435,19 @@ int main(int argc, char **argv) {
   expect("...and no other chart, and no Coax Test", ({ int bad = 0; for (int i = 0; i < M.n_items; i++) if (i != M_SWR && (strstr(M.items[i].label, "Chart") || strstr(M.items[i].label, "Coax"))) bad = 1; !bad; }));
   dt_render(); expect("menu with Advanced fits its display list", !dt_gfx_overflow()); shot("menu_advanced_row");
   push(); expect_view(V_ADV, 0); dt_build_model();
+#ifdef DT_S21
+  expect("Advanced: titled, 6 entries in order, the last three on PORT 2", !strcmp(M.title, "ADVANCED") && M.n_items == 6 &&
+         !strcmp(M.items[A_SMITH].label, "Smith Chart") && !strcmp(M.items[A_RX].label, "R + jX Chart") && !strcmp(M.items[A_COAXT].label, "Coax Test") &&
+         !strcmp(M.items[A_LOSS].label, "Loss / Gain") && !strcmp(M.items[A_FILTER].label, "Filter Check") && !strcmp(M.items[A_CHOKE].label, "Choke Check") &&
+         !strcmp(M.items[A_LOSS].value, "PORT 2") && !strcmp(M.items[A_CHOKE].value, "PORT 2"));
+#else
   expect("Advanced: titled, 3 entries in order", !strcmp(M.title, "ADVANCED") && M.n_items == 3 &&
          !strcmp(M.items[A_SMITH].label, "Smith Chart") && !strcmp(M.items[A_RX].label, "R + jX Chart") && !strcmp(M.items[A_COAXT].label, "Coax Test"));
+#endif
   expect("...charts show the band in use", M.items[A_SMITH].value && !strcmp(M.items[A_SMITH].value, dt_bands[dt_band].name));
   expect("...keys: MENU, UP, DOWN, OPEN", !strcmp(M.keys[0], "MENU") && !strcmp(M.keys[1], "UP") && !strcmp(M.keys[2], "DOWN") && !strcmp(M.keys[3], "OPEN"));
   dt_render(); expect("Advanced fits its display list", !dt_gfx_overflow()); shot("advanced");
-  keyl("UP"); expect("UP wraps to Coax Test", U.sel == A_COAXT); keyl("DOWN"); expect("DOWN wraps to Smith Chart", U.sel == A_SMITH);
+  keyl("UP"); expect("UP wraps to the last entry", U.sel == A_COUNT - 1); keyl("DOWN"); expect("DOWN wraps to Smith Chart", U.sel == A_SMITH);
   jog(1); expect("jog moves down the list", U.sel == A_RX);
   push(); expect("push opens that chart", U.view == V_CHART && U.chart == DT_CHART_RX);
   long_push(); expect_view(V_ADV, A_RX);
@@ -1722,7 +1832,13 @@ int main(int argc, char **argv) {
     dt_band = 5; dt_select_band(5);
     WAYOUT("Band list",                dt_go(V_BANDS, 0),                             "BACK",   U.view == V_GROUPS);
     WAYOUT("Calibrate",                dt_go(V_CAL_SETUP, 0),                         "MENU",   U.view == V_MENU && U.sel == M_CAL);
-    WAYOUT("Calibration step",         (U.cal_warn = 0, dt_go(V_CAL_STEP, 0)),        "BACK",   U.view == V_CAL_SETUP);
+    WAYOUT("Calibration step",         (U.cal_warn = 0, U.cal_step = 0, dt_go(V_CAL_STEP, 0)), "BACK", U.view == V_CAL_SETUP);
+#ifdef DT_S21
+    WAYOUT("THRU step",                (U.cal_warn = 0, U.cal_step = 3, U.thru_ret = 0, U.thru_slot = 0, dt_go(V_CAL_STEP, 0)), "SKIP", U.view == V_CAL_DONE);
+    WAYOUT("Loss / Gain",              (dt_go(V_ADV, A_LOSS), dt_select()),           "BACK",   U.view == V_ADV && U.sel == A_LOSS);
+    WAYOUT("Filter Check",             (dt_go(V_ADV, A_FILTER), dt_select()),         "BACK",   U.view == V_ADV && U.sel == A_FILTER);
+    WAYOUT("Choke Check",              (dt_go(V_ADV, A_CHOKE), dt_select()),          "BACK",   U.view == V_ADV && U.sel == A_CHOKE);
+#endif
     WAYOUT("Calibrated",               dt_go(V_CAL_DONE, 0),                          "MENU",   U.view == V_MENU);
     WAYOUT("Settings",                 dt_go(V_SETTINGS, 0),                          "MENU",   U.view == V_MENU && U.sel == M_SETTINGS);
     WAYOUT("About",                    dt_go(V_ABOUT, 0),                             "BACK",   U.view == V_SETTINGS);
@@ -1730,7 +1846,7 @@ int main(int argc, char **argv) {
     WAYOUT("Tune Mode",                dt_tune_open(),                                "MENU",   U.view == V_MENU && U.sel == M_TUNE);
     WAYOUT("Frequency keypad",         (dt_tune_open(), dt_kp_open()),                "BACK",   U.view == V_TUNE);
     WAYOUT("Target keypad",            (dt_go(V_CHECK, 0), dt_kp_open_target()),      "BACK",   U.view == V_CHECK);
-    WAYOUT("Chart from the main menu", (U.chart_adv = 0, dt_go(V_CHART, 0)),          "MENU",   U.view == V_MENU && U.sel == M_SWR);
+    WAYOUT("Chart from the main menu", (U.chart_adv = 0, U.chart = DT_CHART_SWR, dt_go(V_CHART, 0)), "MENU", U.view == V_MENU && U.sel == M_SWR);
     WAYOUT("Chart from Advanced",      (U.chart_adv = 1, U.chart = DT_CHART_SMITH, dt_go(V_CHART, 0)), "BACK", U.view == V_ADV && U.sel == A_SMITH);
     U.chart_adv = 0; U.chart = DT_CHART_SWR;
     WAYOUT("Cable Check",              dt_go(V_CABLE, 0),                             "MENU",   U.view == V_MENU && U.sel == M_CABLE);
@@ -1905,6 +2021,13 @@ int main(int argc, char **argv) {
       const char *v6 = M.items[10 - DT_BAND_VU_FIRST].value, *v2 = M.items[11 - DT_BAND_VU_FIRST].value;
       expect("2m and 6m are in two different slots made here", s2 >= 0 && s6 >= 0 && s2 != s6 &&
              slots[s2]._reserved == 0 && slots[s6]._reserved == 0);
+#ifndef DT_V2
+      // DT-2.0 on the H4: a band's own calibration reads BAND ONLY in the list ("SLOT 5" told nobody
+      // what it was). The slots still have a name each, for where a slot is named by itself.
+      snprintf(b, sizeof b, "6m's and 2m's rows read BAND ONLY (%s, %s)", v6 ? v6 : "-", v2 ? v2 : "-");
+      expect(b, v6 && v2 && !strcmp(v6, "BAND ONLY") && !strcmp(v2, "BAND ONLY"));
+      v6 = dt_slot_name(s6); v2 = dt_slot_name(s2);
+#endif
       snprintf(b, sizeof b, "6m's row shows its own slot (%s, wants %s)", v6 ? v6 : "-", want6);
       expect(b, v6 && strcmp(v6, want6) == 0);
       snprintf(b, sizeof b, "2m's row shows its own slot (%s, wants %s)", v2 ? v2 : "-", want2);
@@ -2430,6 +2553,9 @@ int main(int argc, char **argv) {
     expect("Antenna Check on the custom range", U.view == V_CHECK && dt_band == DT_BAND_CUSTOM && dt_cal_ok());
     custom_reboot();                                       // as after installing a new build
     expect("it powers up there", U.view == V_CHECK && dt_band == DT_BAND_CUSTOM && dt_cal_ok());
+    keyl("BAND"); row(DT_GROUPS, list_row_h()); dt_build_model();
+    expect("Custom range: Use this range reads BAND ONLY for a calibration of its own, not a slot number", U.view == V_CUSTOM && M.items[2].value && !strcmp(M.items[2].value, "BAND ONLY"));
+    keyl("BACK"); keyl("BACK"); expect("back in Antenna Check", U.view == V_CHECK);
     keyl("MENU"); dt_go(V_MENU, M_CAL); push(); dt_build_model();
     expect("Calibrate lists five rows", U.view == V_CAL_SETUP && M.n_items == 5);
     expect("what is calibrated on this unit shows in green: HF all bands, VHF/UHF and This band only (the custom range has its own)",
@@ -2462,6 +2588,306 @@ int main(int argc, char **argv) {
     expect("...and opens Antenna Check, calibrated", U.view == V_CHECK && dt_cal_ok() && M.cal == 1 && !M.uncal);
     custom_reboot(); dt_build_model();
     expect("after a power cycle: still calibrated", U.view == V_CHECK && dt_band == DT_BAND_CUSTOM && dt_cal_ok());
+    memcpy(slots, keep, sizeof keep); memcpy(slot_used, used, sizeof used); memcpy(fake_flash, page, sizeof page);
+    DT_CFG_BAND = cfg_band; attached = PART_ANTENNA;
+    custom_reboot();
+  }
+#endif
+
+#ifdef DT_S21
+  { properties_t keep[SAVEAREA_MAX]; bool used[SAVEAREA_MAX]; uint16_t page[DT_RESULTS_SIZE / 2]; char b[240];
+    static float osl[3][SWEEP_POINTS_MAX][2];
+    uint8_t cfg_band = DT_CFG_BAND;
+    memcpy(keep, slots, sizeof keep); memcpy(used, slot_used, sizeof used); memcpy(page, fake_flash, sizeof page);
+    for (int i = 0; i < SAVEAREA_MAX; i++) slot_used[i] = false;
+    memset(fake_flash, 0xFF, sizeof fake_flash);
+    thru_auto_skip = 0;
+    custom_reboot();                                       // a new unit: the three starters
+
+    printf("25. Calibration steps: a tap on the highlighted step measures (DT-2.0)\n");
+    dt_band = -1; dt_go(V_CAL_SETUP, 0); push();
+    expect("HF all bands: step 1", U.view == V_CAL_STEP && U.cal_step == 0);
+    attached = PART_OPEN;
+    tap(160, DT_CAL_ROWS_Y + DT_CAL_ROW_H + 10);
+    expect("a tap on a row that is not the step in hand does nothing", U.view == V_CAL_STEP && U.cal_step == 0 && !U.cal_done);
+    tap(160, 140);
+    expect("nor does a tap on the title", U.cal_step == 0 && !U.cal_done);
+    tap(160, DT_CAL_ROWS_Y + 10);
+    expect("a tap on the highlighted OPEN row measures it", U.cal_step == 1 && U.cal_done == 1 && !U.cal_warn);
+    attached = PART_SHORT; tap(160, DT_CAL_ROWS_Y + DT_CAL_ROW_H + 10);
+    expect("the SHORT row the same", U.cal_step == 2 && U.cal_done == 3);
+    tap(160, DT_CAL_ROWS_Y + 2 * DT_CAL_ROW_H + 10);
+    expect("the SHORT left on at the LOAD step is caught as before", U.cal_step == 2 && U.cal_warn == 2);
+    attached = PART_LOAD; tap(160, DT_CAL_ROWS_Y + 2 * DT_CAL_ROW_H + 10);
+    expect("...and a tap measures again", U.view == V_CAL_STEP && !U.cal_warn && U.cal_done == 7);
+
+    printf("26. The THRU step: optional, after the calibration is saved (DT-2.0)\n");
+    expect("LOAD done: the calibration is saved, complete, with no THRU step in it", U.cal_step == 3 && slot_used[0] && (slots[0]._cal_status & CALSTAT_APPLY) &&
+           !(slots[0]._cal_status & CALSTAT_ET) && slots[0]._reserved == 0 && slots[0]._cal_frequency1 == 31000000);
+    dt_build_model();
+    expect("the THRU step is offered: SKIP and MEASURE, a fourth row", M.screen == DT_SCR_CAL_STEP && M.cal_thru && M.cal_step == 3 && !strcmp(M.cal_name, "HF ALL") &&
+           !strcmp(M.keys[0], "SKIP") && !strcmp(M.keys[1], "MEASURE") && !M.keys[2]);
+    dt_render(); expect("the THRU step fits its display list", !dt_gfx_overflow()); shot("cal_thru_step");
+    keyl("MEASURE"); dt_build_model();                     // the LOAD is still on PORT 1 and nothing is on PORT 2
+    expect("MEASURE with no cable to PORT 2: it says PORT 2 hears nothing", U.view == V_CAL_STEP && U.cal_step == 3 && U.cal_warn == 6 && M.cal_warn == 6 && !strcmp(M.keys[1], "MEASURE AGAIN"));
+    expect("...and the calibration stays as it was saved", !(slots[0]._cal_status & CALSTAT_ET) && (cal_status & CALSTAT_APPLY) && !(cal_status & CALSTAT_ET));
+    dt_render(); expect("the warning fits", !dt_gfx_overflow()); shot("cal_thru_no_signal");
+    attached = PART_THRU; tap(160, DT_CAL_ROWS_Y + 3 * DT_CAL_ROW_H + 10); dt_build_model();
+    expect("with the cable on both ports (a tap on the THRU row measures too): saved again, with the THRU step", U.view == V_CAL_DONE && (slots[0]._cal_status & CALSTAT_ET) &&
+           (slots[0]._cal_status & CALSTAT_APPLY) && slots[0]._reserved == 0 && !U.cal_save_bad && M.cal_thru);
+    dt_render(); expect("the end of the steps fits", !dt_gfx_overflow()); shot("cal_done_thru");
+    keyl("MENU");
+    dt_band = -1; dt_go(V_CAL_SETUP, 1); push();
+    attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
+    expect("VHF / UHF: the THRU step again", U.view == V_CAL_STEP && U.cal_step == 3);
+    keyl("SKIP"); dt_build_model();
+    expect("SKIP: the end of the steps, and the calibration is the one that was saved, without it", U.view == V_CAL_DONE && slot_used[1] && !(slots[1]._cal_status & CALSTAT_ET) &&
+           (cal_status & CALSTAT_APPLY) && cal_frequency0 == 45000000 && !M.cal_thru);
+    keyl("REDO"); attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
+    long_push();
+    expect("holding the push at the THRU step skips it too", U.view == V_CAL_DONE && !(slots[1]._cal_status & CALSTAT_ET));
+    attached = PART_ANTENNA; keyl("MENU");
+
+    printf("27. PORT 2 screens ask for the THRU step when the calibration has none (DT-2.0)\n");
+    dt_open_band(11); loop_once();                         // 2m: VHF/UHF, made here, no THRU step
+    memcpy(osl, slots[1]._cal_data, sizeof osl);
+    dt_go(V_ADV, A_FILTER); push(); dt_build_model();
+    expect("Filter Check on 2m: needs the THRU step, and names the calibration it would be added to", U.view == V_FILTER && M.screen == DT_SCR_FILTER && M.s21_need == 1 &&
+           M.s21_cal && !strcmp(M.s21_cal, "VHF/UHF") && !strcmp(M.keys[0], "BACK") && !strcmp(M.keys[1], "THRU") && !M.keys[2]);
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("filter_needs_thru");
+    keyl("THRU"); dt_build_model();
+    expect("THRU: the THRU step for VHF/UHF, over its own range and points", U.view == V_CAL_STEP && U.cal_step == 3 && M.cal_thru && !strcmp(M.cal_name, "VHF/UHF") &&
+           frequency0 == 45000000 && frequency1 == 475000000 && sweep_points == 201 && (cal_status & CALSTAT_APPLY));
+    keyl("SKIP");
+    expect("SKIP: back in Filter Check, still asking", U.view == V_FILTER && U.s21_need == 1 && !(slots[1]._cal_status & CALSTAT_ET));
+    expect("...with 2m swept as Antenna Check has it", dt_band == 11 && frequency0 == 142000000 && frequency1 == 150000000 && (cal_status & CALSTAT_APPLY));
+    push(); expect("a push is the THRU key", U.view == V_CAL_STEP && U.cal_step == 3);
+    attached = PART_THRU; keyl("MEASURE"); dt_build_model();
+    expect("measured: back in Filter Check, ready to measure", U.view == V_FILTER && !U.s21_need && !M.s21_need && (slots[1]._cal_status & CALSTAT_ET) && slots[1]._reserved == 0 &&
+           !strcmp(M.keys[1], "CHART") && !strcmp(M.keys[2], "MEASURE"));
+    expect("the three PORT 1 terms of that calibration are what they were", !memcmp(osl, slots[1]._cal_data, sizeof osl));
+    keyl("BACK");
+    attached = PART_ANTENNA; dt_open_band(17); loop_once(); // LoRa 868: only the built-in starter
+    dt_go(V_ADV, A_LOSS); push(); dt_build_model();
+    expect("Loss / Gain on LoRa 868: the starter can take the THRU step", U.view == V_CHART && U.chart == DT_CHART_LOSS && M.s21_need == 1 && M.s21_cal && !strcmp(M.s21_cal, "STARTER") &&
+           !strcmp(M.keys[1], "THRU") && !M.keys[2] && !M.chart_n);
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("loss_needs_thru");
+    keyl("THRU"); attached = PART_THRU; keyl("MEASURE"); loop_once(); dt_build_model();
+    expect("added: Loss / Gain is live, and the slot is still a starter for PORT 1", U.view == V_CHART && !U.s21_need && (slots[2]._cal_status & CALSTAT_ET) &&
+           slots[2]._reserved == DT_CAL_STARTER && M.chart_n == DT_CHART_MAX);
+    expect("the cable that was the THRU reads 0.0 dB", fabsf(M.loss_mk) < 0.05f && fabsf(M.loss_pk) < 0.05f);
+    keyl("BACK");
+    dt_band = 15;                                          // 23cm: nothing calibrated reaches it
+    dt_go(V_ADV, A_FILTER); push(); dt_build_model();
+    expect("Filter Check on 23cm: not calibrated, CAL", U.view == V_FILTER && M.s21_need == 2 && !strcmp(M.keys[1], "CAL") && !M.keys[2]);
+    dt_render(); expect("it fits", !dt_gfx_overflow());
+    keyl("CAL"); expect("CAL: Calibrate, on This band only", U.view == V_CAL_SETUP && U.sel == DT_CAL_PRESETS);
+    keyl("MENU");
+
+    printf("28. Loss / Gain (DT-2.0)\n");
+    attached = PART_BPF; dt_open_band(3); loop_once();     // 40m, with a 40m band-pass between the ports
+    dt_go(V_MENU, M_ADV); push(); dt_build_model();
+    dt_go(V_ADV, A_LOSS); dt_build_model();
+    expect("Advanced: Loss / Gain has a note", M.note && strstr(M.note, "PORT 1 to PORT 2") && !dt_gfx_overflow());
+    push(); loop_once(); dt_build_model();
+    expect("Loss / Gain on 40m: live, on HF ALL with its THRU step, the band as Antenna Check sweeps it", U.view == V_CHART && M.chart == DT_CHART_LOSS && !M.s21_need &&
+           cal_frequency1 == 31000000 && (cal_status & CALSTAT_ET) && frequency0 == 6850000 && frequency1 == 7450000 && M.chart_n == DT_CHART_MAX && !strcmp(M.title, "LOSS / GAIN"));
+    snprintf(b, sizeof b, "the marker sits on the middle of the band and reads the filter's loss (%.3f MHz, %.2f dB)", M.mk_f / 1e6, M.loss_mk);
+    expect(b, abs((int)M.mk_f - 7150000) < 10000 && fabsf(M.loss_mk + 0.6f) < 0.05f);
+    expect("keys: BACK, the band arrows, FILTER and WIDE", !strcmp(M.keys[0], "BACK") && M.keys[1][0] == DT_KEY_DOWN[0] && M.keys[2][0] == DT_KEY_UP[0] && !strcmp(M.keys[3], "FILTER") && !strcmp(M.keys[4], "WIDE"));
+    dt_render(); expect("it fits its display list", !dt_gfx_overflow()); shot("loss_band");
+    keyl("WIDE"); loop_once(); dt_build_model();
+    expect("WIDE: from a third of the band's frequency to a little past three times it", frequency0 == 2383333 && frequency1 == 22343750 && !strcmp(M.keys[4], "BAND"));
+    snprintf(b, sizeof b, "the skirts fall away (%.0f and %.0f dB at the ends) and the marker is still on the band (%.2f MHz)", M.ca[0], M.ca[DT_CHART_MAX - 1], M.mk_f / 1e6);
+    expect(b, M.ca[0] < -40 && M.ca[DT_CHART_MAX - 1] < -40 && abs((int)M.mk_f - 7150000) < 150000 && M.loss_mk > -3);
+    expect("the least loss is found in the passband", fabsf(M.loss_pk + 0.6f) < 0.3f && abs((int)M.loss_pk_f - 7150000) < 300000);
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("loss_wide");
+    { uint32_t f = M.mk_f; jog(1); dt_build_model(); expect("the jog moves the marker", U.mk_set && M.mk_f > f); }
+    tap(DT_CHART_PX + 40, DT_CHART_PY + 100); dt_build_model();
+    expect("a tap on the chart puts it there", M.mk_f < 6000000);
+    push(); loop_once(); dt_build_model();
+    expect("a push goes back to the band, the marker to its middle", !U.s21_wide && frequency0 == 6850000 && abs((int)M.mk_f - 7150000) < 10000);
+    keyl(DT_KEY_UP); loop_once(); dt_build_model();
+    expect("the up arrow: 30m, set up the same way", U.view == V_CHART && U.chart == DT_CHART_LOSS && dt_band == 4 && !U.s21_need && frequency0 == 10075000 && frequency1 == 10175000 && (cal_status & CALSTAT_ET));
+    keyl(DT_KEY_DOWN); loop_once();
+    expect("the down arrow: 40m again", dt_band == 3 && frequency0 == 6850000);
+    help_fits("Loss / Gain", V_CHART); dt_render(); shot("help_loss");
+    U.view = V_CHART; U.dirty = true; loop_once();
+    keyl("FILTER"); expect("FILTER: Filter Check", U.view == V_FILTER);
+    keyl("CHART"); loop_once();
+    expect("...and its CHART key comes back, wide", U.view == V_CHART && U.chart == DT_CHART_LOSS && U.s21_wide && frequency0 == 2383333);
+    keyl("BACK");
+    expect("BACK: Advanced, on its row, and the band is swept for Antenna Check again", U.view == V_ADV && U.sel == A_LOSS && frequency0 == 6850000 && frequency1 == 7450000);
+    attached = PART_FLAT; flat_db = 15; push(); loop_once(); keyl("BAND"); loop_once(); dt_build_model();
+    snprintf(b, sizeof b, "an amplifier: a gain, read as one (%.1f dB)", M.loss_mk);
+    expect(b, fabsf(M.loss_mk - 15.0f) < 0.05f && fabsf(M.loss_pk - 15.0f) < 0.05f);
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("loss_gain");
+    flat_db = -10; keyl("BACK");
+
+    printf("29. Filter Check (DT-2.0)\n");
+    attached = PART_BPF;
+    dt_go(V_ADV, A_FILTER); push(); dt_build_model();
+    expect("Filter Check opens asking for the filter", U.view == V_FILTER && !M.s21_need && !M.fl_state && !strcmp(M.title, "FILTER CHECK") && M.band && !strcmp(M.band, "40m") &&
+           !strcmp(M.keys[0], "BACK") && !strcmp(M.keys[1], "CHART") && !strcmp(M.keys[2], "MEASURE") && !M.keys[3]);
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("filter_idle");
+    keyl("MEASURE"); dt_build_model();
+    expect("a 40m band-pass is called a band-pass", M.fl_state == 1 && M.fl_type == DTM_FILT_BAND);
+    snprintf(b, sizeof b, "it passes %.3f to %.3f MHz (6.876 to 7.435 at 3 dB) and loses %.2f dB across 40m (0.65)", M.fl_lo / 1e6, M.fl_hi / 1e6, -M.fl_loss);
+    expect(b, fabs(M.fl_lo - 6875500.0) < 8000 && fabs(M.fl_hi - 7435400.0) < 8000 && fabsf(M.fl_loss + 0.65f) < 0.06f && M.fl_inside);
+    snprintf(b, sizeof b, "half, twice and three times 40m are named and read: \"%s\" %.0f, \"%s\" %.0f, \"%s\" %.0f dB", M.fl_blk_name[0], M.fl_blk[0], M.fl_blk_name[1], M.fl_blk[1], M.fl_blk_name[2], M.fl_blk[2]);
+    expect(b, !strcmp(M.fl_blk_name[0], "80m  3.575 MHz") && !strcmp(M.fl_blk_name[1], "20m  14.300 MHz") && !strcmp(M.fl_blk_name[2], "15m  21.450 MHz") &&
+           M.fl_blk[0] < -60 && M.fl_blk[1] < -60 && M.fl_blk[2] < -60);
+    expect("afterwards the band is swept for Antenna Check again", dt_band == 3 && frequency0 == 6850000 && frequency1 == 7450000);
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("filter_bandpass");
+    help_fits("Filter Check", V_FILTER); dt_render(); shot("help_filter");
+    keyl("BACK");
+    expect("BACK from the help page: Filter Check, the result still there", U.view == V_FILTER && U.fl_state == 1);
+    keyl("BACK"); dt_open_band(5); loop_once();            // the same filter, asked about on 20m
+    dt_go(V_ADV, A_FILTER); push(); push(); dt_build_model();
+    snprintf(b, sizeof b, "on 20m (a push measures): the same band-pass, and 20m is not in it (%.0f dB there)", M.fl_loss);
+    expect(b, M.fl_type == DTM_FILT_BAND && !M.fl_inside && M.fl_loss < -50 && fabs(M.fl_lo - 6875500.0) < 8000);
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("filter_band_blocked");
+    keyl("BACK"); dt_open_band(3); loop_once(); dt_go(V_ADV, A_FILTER); push();
+    attached = PART_LPF; lpf_fc = 16e6; keyl("MEASURE"); dt_build_model();
+    snprintf(b, sizeof b, "a 16 MHz low-pass: passes up to %.3f MHz, 40m is in it, three times 40m is %.0f dB down", M.fl_hi / 1e6, M.fl_blk[2]);
+    expect(b, M.fl_type == DTM_FILT_LOW && fabs(M.fl_hi - 16e6) < 40000 && M.fl_inside && fabsf(M.fl_loss + 0.2f) < 0.05f && fabsf(M.fl_blk[2] + 18.0f) < 1.0f);
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("filter_lowpass");
+    attached = PART_HPF; hpf_fc = 5e6; keyl("MEASURE"); dt_build_model();
+    snprintf(b, sizeof b, "a 5 MHz high-pass: passes from %.3f MHz, 40m is in it, half of 40m is %.0f dB down", M.fl_lo / 1e6, M.fl_blk[0]);
+    expect(b, M.fl_type == DTM_FILT_HIGH && fabs(M.fl_lo - 5e6) < 15000 && M.fl_inside && fabsf(M.fl_blk[0] + 14.9f) < 1.0f);
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("filter_highpass");
+    attached = PART_FLAT; flat_db = -10; keyl("MEASURE"); dt_build_model();
+    expect("a 10 dB attenuator: no filter shape, 10.0 dB", M.fl_type == DTM_FILT_FLAT && fabsf(M.fl_loss + 10.0f) < 0.05f);
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("filter_flat");
+    attached = PART_ANTENNA; keyl("MEASURE"); dt_build_model();
+    expect("nothing between the ports: No signal", M.fl_type == DTM_FILT_NOSIG);
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("filter_no_signal");
+    keyl("BACK"); dt_open_band(5); loop_once(); dt_go(V_ADV, A_FILTER); push();
+    attached = PART_NOTCH; keyl("MEASURE"); dt_build_model();
+    snprintf(b, sizeof b, "a 14.2 MHz trap on 20m: a notch, %.3f to %.3f MHz (13.62 to 14.80), %.0f dB at %.3f MHz, and 20m is in it", M.fl_lo / 1e6, M.fl_hi / 1e6, M.fl_peak, M.fl_f / 1e6);
+    expect(b, M.fl_type == DTM_FILT_NOTCH && fabs(M.fl_lo - 13.62e6) < 30000 && fabs(M.fl_hi - 14.80e6) < 30000 && M.fl_peak < -38.0f && M.fl_peak > -46.0f &&   // (45 dB deep, between two points 18 kHz apart)
+           abs((int)M.fl_f - 14200000) < 30000 && M.fl_inside);
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("filter_notch");
+    attached = PART_ANTENNA; keyl("BACK");
+
+    printf("30. Choke Check (DT-2.0)\n");
+    dt_go(V_ADV, A_CHOKE); push(); dt_build_model();
+    expect("Choke Check lists the HF bands, 160m to 10m, nothing measured", U.view == V_CHOKE && !M.s21_need && M.n_items == 10 && !strcmp(M.items[0].label, "160m") &&
+           !strcmp(M.items[9].label, "10m") && !strcmp(M.items[5].value, "-") && !strcmp(M.title, "CHOKE CHECK"));
+    expect("keys: BACK, UP, DOWN, MEASURE, and a note that says what to do", !strcmp(M.keys[0], "BACK") && !strcmp(M.keys[3], "MEASURE") && M.note && strstr(M.note, "press MEASURE"));
+    dt_render(); expect("it fits, note and all", !dt_gfx_overflow()); shot("choke_idle");
+    attached = PART_CHOKE; keyl("MEASURE"); dt_build_model();
+    snprintf(b, sizeof b, "a choke that peaks on 20m: 160m %s, 20m %s, 10m %s", M.items[0].value, M.items[5].value, M.items[9].value);
+    expect(b, !strcmp(M.items[0].value, "\x81" "17 dB") && !strcmp(M.items[5].value, "\x81" "36 dB") && !strcmp(M.items[9].value, "\x81" "29 dB"));
+    expect("squares and colors: 20m five and green, 10m three, 160m one and a warning", M.items[5].stars == 5 && M.items[5].value_good && M.items[9].stars == 3 && !M.items[9].value_good &&
+           !M.items[9].value_warn && M.items[0].stars == 1 && M.items[0].value_warn);
+    expect("one sweep did it, and the band is back as Antenna Check has it", dt_band == 5 && frequency0 == 13825000 && frequency1 == 14525000);
+    for (int i = 0; i < 5; i++) jog(1);
+    dt_build_model();
+    snprintf(b, sizeof b, "the note gives the highlighted band's impedance: \"%s\"", M.note ? M.note : "-");
+    expect(b, U.sel == 5 && M.note && !strcmp(M.note, "20m: about 6.0 k" OHM ". 30 dB or more is good."));
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("choke_measured");
+    help_fits("Choke Check", V_CHOKE); dt_render(); shot("help_choke");
+    keyl("BACK");
+    row(9, DT_MENU_ROW_H); loop_once(); dt_build_model();
+    expect("a tap on a band's row: Loss / Gain there, wide", U.view == V_CHART && U.chart == DT_CHART_LOSS && dt_band == 9 && U.s21_wide && frequency1 == 31000000 && M.chart_n);
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("loss_choke");
+    attached = PART_ANTENNA; keyl("BACK");
+    slots[0]._cal_status &= (uint16_t)~CALSTAT_ET;         // HF ALL without the THRU step
+    dt_go(V_ADV, A_CHOKE); push(); dt_build_model();
+    expect("without the THRU step in HF ALL it asks for it", U.view == V_CHOKE && M.s21_need == 1 && !strcmp(M.keys[1], "THRU") && M.note && strstr(M.note, "HF ALL"));
+    dt_render(); expect("it fits", !dt_gfx_overflow());
+    keyl("THRU"); expect("THRU: the step, for HF ALL", U.view == V_CAL_STEP && U.cal_step == 3 && !strcmp(dt_cal_name, "HF ALL") && frequency0 == 1500000 && frequency1 == 31000000);
+    attached = PART_THRU; push();
+    expect("measured: back in Choke Check, ready", U.view == V_CHOKE && !U.s21_need && (slots[0]._cal_status & CALSTAT_ET));
+    attached = PART_ANTENNA; keyl("BACK");
+    slot_used[0] = false; slot_used[3] = false;
+    dt_go(V_ADV, A_CHOKE); push(); dt_build_model();
+    expect("with nothing calibrated over HF: CAL", M.s21_need == 2 && !strcmp(M.keys[1], "CAL"));
+    keyl("CAL"); expect("...which opens Calibrate on HF all bands", U.view == V_CAL_SETUP && U.sel == 0);
+    keyl("MENU");
+
+    printf("31. Everything with the THRU step serves a custom range on PORT 2 (DT-2.0)\n");
+    cal_with(0, 1); cal_with(3, 1);                        // HF all bands and Everything, both with the THRU step
+    expect("both saved with it", (slots[0]._cal_status & CALSTAT_ET) && (slots[3]._cal_status & CALSTAT_ET) && slots[3]._cal_frequency1 == 1000000000);
+    keyl("MENU"); custom_type("40", "45"); push(); loop_once();
+    expect("a custom 40 to 45 MHz, on Everything", U.view == V_CHECK && dt_band == DT_BAND_CUSTOM && dt_band_cal_slot(DT_BAND_CUSTOM) == 3);
+    attached = PART_FLAT; flat_db = -3;
+    dt_go(V_ADV, A_LOSS); push(); loop_once(); dt_build_model();
+    expect("Loss / Gain sweeps it as typed, wide or not, and has no WIDE key", U.view == V_CHART && !U.s21_need && frequency0 == 40000000 && frequency1 == 45000000 && !strcmp(M.keys[3], "FILTER") && !M.keys[4]);
+    expect("a 3 dB pad reads 3.0 dB", fabsf(M.loss_mk + 3.0f) < 0.05f);
+    push(); loop_once(); expect("a push changes nothing there", frequency0 == 40000000 && frequency1 == 45000000);
+    keyl("BACK");
+    dt_open_band(9); loop_once(); dt_go(V_ADV, A_LOSS); push(); loop_once();
+    if (!U.s21_wide) { keyl("WIDE"); loop_once(); }
+    expect("10m, wide: Everything shows more of it than HF ALL can, so it is the one used", (cal_status & CALSTAT_ET) && cal_frequency1 == 1000000000 && frequency0 == 9616666 && frequency1 == 90156250);
+    keyl("BAND"); loop_once();
+    expect("10m, the band: HF ALL, the finer of the two", cal_frequency1 == 31000000 && frequency0 == 27150000 && frequency1 == 30550000);
+    attached = PART_ANTENNA; flat_db = -10; keyl("BACK"); keyl("MENU");
+
+    printf("32. Spike repair covers the THRU term (DT-2.0)\n");
+    for (int k = 0; k < 4; k++) for (int i = 0; i < 201; i++) {
+      current_props._cal_data[k][i][0] = (k == 3 ? 1.2f : 0.1f * k) + 0.0005f * i; current_props._cal_data[k][i][1] = -0.4f + 0.002f * i; }
+    cal_sweep_points = 201;
+    current_props._cal_data[3][150][0] *= 3; current_props._cal_data[3][150][1] *= 3;
+    cal_status &= (uint16_t)~CALSTAT_ET;
+    expect("without the THRU step that term is not looked at", dt_cal_repair() == 0 && current_props._cal_data[3][150][0] > 3.0f);
+    cal_status |= CALSTAT_ET;
+    expect("with it, a spike in the THRU term is taken out", dt_cal_repair() == 1 && fabsf(current_props._cal_data[3][150][0] - (1.2f + 0.0005f * 150)) < 1e-3f);
+    expect("...and a clean one is left alone", dt_cal_repair() == 0);
+    memset(current_props._cal_data, 0, sizeof current_props._cal_data);
+
+    help_fits("Advanced", V_ADV);
+    thru_auto_skip = 1;
+    memcpy(slots, keep, sizeof keep); memcpy(slot_used, used, sizeof used); memcpy(fake_flash, page, sizeof page);
+    DT_CFG_BAND = cfg_band; attached = PART_ANTENNA;
+    custom_reboot();
+  }
+#endif
+
+#ifdef DT_CAL_EVERYTHING
+  printf("33. Calibrate: CLEAR removes one calibration (DT-2.0)\n");
+  { properties_t keep[SAVEAREA_MAX]; bool used[SAVEAREA_MAX]; uint16_t page[DT_RESULTS_SIZE / 2]; char b[200];
+    uint8_t cfg_band = DT_CFG_BAND;
+    memcpy(keep, slots, sizeof keep); memcpy(used, slot_used, sizeof used); memcpy(page, fake_flash, sizeof page);
+    for (int i = 0; i < SAVEAREA_MAX; i++) slot_used[i] = false;
+    memset(fake_flash, 0xFF, sizeof fake_flash);
+    preset_cal(0); preset_cal(3);                          // HF all bands and Everything, made here
+    custom_reboot();
+    band_only_cal(5);                                      // and 20m on its own
+    int own = band_own_slot(5);
+    keyl("MENU"); dt_open_band(5); loop_once();
+    expect("20m has a calibration of its own and uses it", own >= 4 && dt_band_cal_slot(5) == own && U.view == V_CHECK && dt_cal_ok() && cal_frequency0 == 13825000);
+    U.group = 0; dt_go(V_BANDS, 0); dt_build_model();
+    snprintf(b, sizeof b, "the HF list says so: 20m %s, 40m %s", M.items[5].value, M.items[3].value);
+    expect(b, !strcmp(M.items[5].value, "BAND ONLY") && !strcmp(M.items[3].value, "HF ALL"));
+    dt_render(); shot("bands_band_only");
+    dt_go(V_MENU, M_CAL); push(); dt_build_model();
+    expect("Calibrate, HF all bands highlighted: green, with a CLEAR key before START", U.view == V_CAL_SETUP && M.items[0].value_good && !strcmp(M.keys[3], "CLEAR") && !strcmp(M.keys[4], "START"));
+    jog(1); dt_build_model();
+    expect("VHF / UHF is a starter: nothing to clear, the four keys as before", U.sel == 1 && !M.items[1].value_good && !strcmp(M.keys[3], "START") && !M.keys[4]);
+    dt_go(V_CAL_SETUP, 4); dt_build_model();
+    expect("This band only (20m): green, with CLEAR", M.items[4].value_good && !strcmp(M.items[4].value, "20m") && !strcmp(M.keys[3], "CLEAR"));
+    keyl("CLEAR"); dt_build_model();
+    expect("CLEAR asks first: press again, and nothing is removed yet", U.clr_armed && slot_used[own] && !strcmp(M.items[4].value, "press again") && M.items[4].value_warn && M.note && strstr(M.note, "CLEAR again"));
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("cal_clear_asks");
+    jog(-1); dt_build_model();
+    expect("moving away forgets it", !U.clr_armed && U.sel == 3 && slot_used[own]);
+    jog(1); keyl("CLEAR"); keyl("CLEAR"); loop_once(); dt_build_model();
+    expect("CLEAR twice: 20m's own calibration is gone", !slot_used[own] && !U.clr_armed && U.view == V_CAL_SETUP);
+    expect("the row is no longer green and has no CLEAR key", !M.items[4].value_good && !strcmp(M.keys[3], "START") && !M.keys[4]);
+    expect("20m, the band in use, is on HF ALL now and still calibrated", dt_band_cal_slot(5) == 0 && dt_cal_ok() && cal_frequency0 == 1500000 && cal_frequency1 == 31000000);
+    U.group = 0; dt_go(V_BANDS, 0); dt_build_model();
+    expect("the HF list says HF ALL for it", !strcmp(M.items[5].value, "HF ALL"));
+    dt_go(V_CAL_SETUP, 3); keyl("CLEAR"); push();
+    expect("START (or a push) after one CLEAR starts the calibration steps, it does not clear", U.view == V_CAL_STEP && slot_used[3] && !U.clr_armed);
+    keyl("BACK");
+    dt_go(V_CAL_SETUP, 3); keyl("CLEAR"); keyl("CLEAR"); dt_build_model();
+    expect("Everything cleared: its slot is free again", !slot_used[3] && !M.items[3].value_good);
+    dt_go(V_CAL_SETUP, 0); keyl("CLEAR"); keyl("CLEAR"); loop_once(); dt_build_model();
+    expect("HF all bands cleared: the built-in starter is back in its place, so HF still reads, roughly", slot_used[0] && slots[0]._reserved == DT_CAL_STARTER && !M.items[0].value_good &&
+           dt_band_cal_slot(5) == 0 && dt_cal_ok() && M.cal == 2);
+    keyl("MENU");
     memcpy(slots, keep, sizeof keep); memcpy(slot_used, used, sizeof used); memcpy(fake_flash, page, sizeof page);
     DT_CFG_BAND = cfg_band; attached = PART_ANTENNA;
     custom_reboot();

@@ -608,7 +608,13 @@ static void build_tune(const dt_model_t *m) {
     wrap(18, y, DT_W - 36, &dt_font_small, T->para, "FREQ or tap the frequency to type one. Jog or " MINUS " / + moves it, STEP sets the step. White line: best SWR seen.", 15);
 }
 
+#ifdef DT_S21
+static const char *const cal_part[4] = {"OPEN", "SHORT", "LOAD", "THRU"};
+#define DT_CAL_ROWS(m) ((m)->cal_thru ? 4 : 3)       // the THRU step lists itself as a fourth row
+#else
 static const char *const cal_part[3] = {"OPEN", "SHORT", "LOAD"};
+#define DT_CAL_ROWS(m) 3
+#endif
 
 #if defined(DT_HOST_PORT_ARROW)
 #include "dt_port_arrow.h"   // the host's own picture of its ports: port_arrow() and DT_PORT1_HINT
@@ -646,8 +652,18 @@ static void cal_header(const dt_model_t *m, int y, const char *right) {
 
 static void build_cal_step(const dt_model_t *m) {
   char b[80], step[16];   // longest line: "Step 2 needs the SHORT. Check the part on PORT 1 and measure again." (68 with the NUL)
+  char *p;
+#ifdef DT_S21
+  if (m->cal_thru) {                                  // the THRU step: both ports, and it may be skipped
+    dt_text(DT_W / 2, 26, &dt_font_big, T->accent_text, DT_CENTER, "PORT 1  to  PORT 2");
+    dt_text(DT_W / 2, 54, &dt_font_small, T->muted, DT_CENTER, "both ports, joined by a cable");
+    cal_header(m, 92, "OPTIONAL");
+    dt_text(18, 126, &dt_font_title, T->strong, DT_LEFT, "Connect the THRU");
+    wrap(18, 168, DT_W - 36, &dt_font_body, T->para, "Join PORT 1 to PORT 2 with a short cable, then press MEASURE.", 18);
+  } else {
+#endif
   port_arrow();
-  char *p = cat(step, "STEP "); p = dt_fmt_uint(p, m->cal_step + 1); cat(p, " OF 3");
+  p = cat(step, "STEP "); p = dt_fmt_uint(p, m->cal_step + 1); cat(p, " OF 3");
   cal_header(m, 92, dt_strdup(step));
   p = cat(b, "Attach the "); cat(p, cal_part[m->cal_step]);
   dt_text(18, 126, &dt_font_title, T->strong, DT_LEFT, dt_strdup(b));
@@ -658,8 +674,11 @@ static void build_cal_step(const dt_model_t *m) {
     p = cat(b, "Swap in the "); p = cat(p, cal_part[m->cal_step]); cat(p, " on PORT 1, then press MEASURE.");
     wrap(18, 168, DT_W - 36, &dt_font_body, T->para, dt_strdup(b), 18);
   }
-  int y = 224, rh = 38;
-  for (int i = 0; i < 3; i++, y += rh) {
+#ifdef DT_S21
+  }
+#endif
+  int y = DT_CAL_ROWS_Y, rh = DT_CAL_ROW_H;
+  for (int i = 0; i < DT_CAL_ROWS(m); i++, y += rh) {
     char n[2] = {(char)('1' + i), 0};
     bool cur = (i == m->cal_step), done = (m->cal_done_mask >> i) & 1;
     if (cur) highlight(y, rh, m->cal_warn ? T->warn : T->accent);
@@ -669,7 +688,11 @@ static void build_cal_step(const dt_model_t *m) {
     if (cur && m->cal_busy)
       dt_text(DT_W - 14, y + (rh - dt_font_small.height) / 2, &dt_font_small, T->accent_text, DT_RIGHT, "measuring...");
     else if (cur && m->cal_warn)
+#ifdef DT_S21
+      dt_text(DT_W - 14, y + (rh - dt_font_small.height) / 2, &dt_font_small, T->warn, DT_RIGHT, m->cal_thru ? "no signal" : "check part");
+#else
       dt_text(DT_W - 14, y + (rh - dt_font_small.height) / 2, &dt_font_small, T->warn, DT_RIGHT, "check part");
+#endif
     else if (cur) {
       dt_text(DT_W - 14, y + (rh - dt_font_small.height) / 2, &dt_font_small, T->accent_text, DT_RIGHT, "now");
       tri_right(DT_W - 48, y + rh / 2, 5, T->accent_text);
@@ -680,6 +703,25 @@ static void build_cal_step(const dt_model_t *m) {
       dt_text(DT_W - 14, y + (rh - dt_font_small.height) / 2, &dt_font_small, T->muted, DT_RIGHT, "50 " OHM);
   }
   y += 18;
+#ifdef DT_S21
+  if (m->cal_thru) {                                  // four rows leave room for two lines, not for the box
+    if (m->cal_warn) {
+      int16_t t[6] = {28, (int16_t)y, 40, (int16_t)(y + 22), 16, (int16_t)(y + 22)};
+      dt_poly(t, 3, T->warn);
+      dt_rect(27, y + 8, 2, 7, T->bg);
+      dt_rect(27, y + 17, 2, 2, T->bg);
+      dt_text(50, y - 2, &dt_font_bodyb, T->warn, DT_LEFT, "PORT 2 HEARS NOTHING");
+      dt_text(50, y + 16, &dt_font_body, T->para, DT_LEFT, "Put the cable on both ports, or SKIP.");
+    } else {
+      dt_frame(18, y + 2, 20, 20, 2, T->muted);
+      dt_rect(27, y + 6, 2, 2, T->muted);
+      dt_rect(27, y + 10, 2, 8, T->muted);
+      wrap(50, y, DT_W - 68, &dt_font_body, T->muted, "For the PORT 2 screens only. SKIP keeps the calibration as it is.", 18);
+    }
+    soft_keys(m);
+    return;
+  }
+#endif
   if (m->cal_warn) {
     int bh = 86;
     dt_frame(14, y, DT_W - 28, bh, 2, T->warn);
@@ -733,7 +775,11 @@ static void build_cal_done(const dt_model_t *m) {
   dt_frame(18, 40, 48, 48, 3, T->good);
   check_mark(28, 52, 28, 5, T->good);
   dt_text(80, 40, &dt_font_title, T->strong, DT_LEFT, "Calibrated");
+#ifdef DT_S21
+  dt_text(80, 76, &dt_font_small, T->muted, DT_LEFT, m->cal_thru ? "open, short, load " MDOT " THRU to PORT 2" : "PORT 1 " MDOT " open, short, load");
+#else
   dt_text(80, 76, &dt_font_small, T->muted, DT_LEFT, "PORT 1 " MDOT " open, short, load");
+#endif
   int y = 112, rh = 32;
   dt_hline(0, y - 1, DT_W, 1, T->border);
   p = dt_fmt_freq(b, m->cal_lo); p = cat(p, " " NDASH " "); dt_fmt_freq(p, m->cal_hi);
@@ -977,6 +1023,64 @@ static void build_rx_chart(const dt_model_t *m) {
   chart_marker(m);
 }
 
+#ifdef DT_S21
+// What a PORT 2 screen says when it cannot measure yet: the band's calibration has no THRU step
+// (need 1), or nothing calibrated covers the band (need 2)
+static void s21_need(const dt_model_t *m, int y) {
+  dt_text(18, y, &dt_font_big, T->warn, DT_LEFT, m->s21_need == 1 ? "Needs the THRU step" : "Not calibrated");
+  int h = wrap(18, y + 34, DT_W - 36, &dt_font_body, T->para, m->s21_need == 1 ?
+               "PORT 1 and PORT 2 have not been calibrated together. Press THRU: one reading, with a cable joining the two ports." :
+               "No calibration covers this band. Press CAL: the three steps on PORT 1, then the THRU step.", 18);
+  if (m->s21_need == 1 && m->s21_cal) row(y + 34 + h + 14, 29, "IT IS ADDED TO", m->s21_cal, T->text);
+}
+
+// A reading over 0 dB is a gain only from half a dB up: a bare cable can read +0.1 dB, and that
+// is 0.0 dB of loss, not an amplifier.
+#define DB_GAIN 0.5f
+// "0.6 dB" for a loss of 0.6 dB (v = -0.6), or with its sign: "-0.6 dB", "+12 dB". One decimal under 10 dB.
+static char *fmt_db(char *p, float v, bool sign) {
+  if (v > 0 && v <= DB_GAIN) v = 0;
+  float a = v < 0 ? -v : v;
+  if (sign) p = cat(p, v < -0.05f ? MINUS : v > 0.05f ? "+" : "");
+  p = dt_fmt_fixed(p, a, a < 9.95f ? 1 : 0);
+  return cat(p, " dB");
+}
+
+// Loss / Gain: dB against frequency. The top of the scale is 0 dB, or the next 10 above a gain;
+// it runs 30, 60 or 90 dB down from there, whichever holds the curve.
+static void build_loss_chart(const dt_model_t *m) {
+  chart_frame(m);
+  float hi = -200, lo = 200;
+  for (int i = 0; i < m->chart_n; i++) { if (m->ca[i] > hi) hi = m->ca[i]; if (m->ca[i] < lo) lo = m->ca[i]; }
+  int top = 0;
+  while (top < 60 && hi > top + 0.5f) top += 10;
+  int span = lo >= top - 28 ? 30 : lo >= top - 57 ? 60 : 90;
+  #define LY(v) (DT_CHART_PY + (int)(((float)top - (v)) * (DT_CHART_PH - 1) / (float)span))
+  char b[12];
+  for (int g = 0; g <= span; g += span == 30 ? 5 : 10) {
+    int gy = LY((float)(top - g)), v = top - g;
+    if (g && g < span) dt_hline(DT_CHART_PX, gy, DT_CHART_PW, 1, v == 0 ? T->border : T->rule);
+    if (g == span || (span == 30 && g % 10)) continue;
+    char *p = b;
+    if (v < 0) { *p++ = MINUS[0]; v = -v; } else if (v > 0) *p++ = '+';
+    p = dt_fmt_uint(p, (uint32_t)v);
+    if (!g) cat(p, " dB");                            // the unit, once, on the top line
+    dt_text(DT_CHART_PX + 4, gy + (g ? 2 : 3), &dt_font_small, T->muted, DT_LEFT, dt_strdup(b));
+  }
+  if (m->chart_n >= 2) {
+    for (int i = 0; i < m->chart_n; i++) {
+      float v = m->ca[i];
+      if (!(v > (float)(top - span))) v = (float)(top - span);     // also catches NaN
+      if (v > (float)top) v = (float)top;
+      dt_pts[2 * i] = chart_x(m, i); dt_pts[2 * i + 1] = LY(v);
+    }
+    dt_polyline(dt_pts, m->chart_n, 2, T->trace_color);
+  }
+  #undef LY
+  chart_marker(m);
+}
+#endif
+
 int dt_chart_hit(const dt_model_t *m, int x, int y) {
   if (m->chart_n < 2 || y < DT_CHART_Y || y >= DT_CHART_Y + DT_CHART_H) return -1;
   if (m->chart != DT_CHART_SMITH) {
@@ -997,6 +1101,31 @@ static void build_chart(const dt_model_t *m) {
   int y = DT_STATUS_H, h = 90;
   highlight(y, h, T->accent);
   bool ok = m->chart_n >= 2;
+#ifdef DT_S21
+  if (m->chart == DT_CHART_LOSS) {                    // the marker's loss or gain, and the least loss in the sweep
+    if (m->s21_need) { s21_need(m, y + 12); soft_keys(m); return; }
+    dt_text(18, y + 6, &dt_font_small, T->muted, DT_LEFT, "MARKER");
+    if (ok) {
+      char *p = dt_fmt_fixed(b1, m->mk_f / 1e6f, m->mk_f < 100000000U ? 4 : 3);
+      cat(p, " MHz");
+      dt_text(18, y + 22, &dt_font_title, T->strong, DT_LEFT, dt_strdup(b1));
+      bool gain = m->loss_mk > DB_GAIN;
+      dt_text(DT_W - 14, y + 6, &dt_font_small, T->muted, DT_RIGHT, gain ? "GAIN" : "LOSS");
+      fmt_db(b2, m->loss_mk, false);
+      dt_text(DT_W - 14, y + 22, &dt_font_title, gain || m->loss_mk >= -3.0f ? T->good : T->text, DT_RIGHT, dt_strdup(b2));
+      p = cat(b1, m->loss_pk > DB_GAIN ? "Most gain " : "Least loss "); fmt_db(p, m->loss_pk, false);
+      dt_text(18, y + 62, &dt_font_body, T->text, DT_LEFT, dt_strdup(b1));
+      p = cat(b2, "at "); dt_fmt_freq(p, m->loss_pk_f);
+      dt_text(DT_W - 14, y + 62, &dt_font_body, T->muted, DT_RIGHT, dt_strdup(b2));
+    } else
+      dt_text(18, y + 30, &dt_font_body, T->para, DT_LEFT, "Sweeping...");
+    build_loss_chart(m);
+    if (m->note)
+      dt_text(DT_W / 2, DT_KEYS_Y - 16, &dt_font_small, T->muted, DT_CENTER, m->note);
+    soft_keys(m);
+    return;
+  }
+#endif
   dt_text(18, y + 6, &dt_font_small, T->muted, DT_LEFT, "MARKER");
   if (ok) {
     char *p = dt_fmt_fixed(b1, m->mk_f / 1e6f, m->mk_f < 100000000U ? 4 : 3);
@@ -1028,6 +1157,88 @@ static void build_chart(const dt_model_t *m) {
   soft_keys(m);
 }
 
+
+#ifdef DT_S21
+//------------------------------------------------------------------------------
+// Filter Check
+//------------------------------------------------------------------------------
+static void build_filter(const dt_model_t *m) {
+  char b1[48], b2[48], *p;
+  int y = DT_STATUS_H, h = 100;
+  static const char *const kind[] = {"", "", "NO FILTER SHAPE", "BAND-PASS", "LOW-PASS", "HIGH-PASS", "NOTCH"};
+  if (m->s21_need) { highlight(y, h, T->warn); s21_need(m, y + 12); soft_keys(m); return; }
+  highlight(y, h, T->accent);
+  if (m->fl_busy) {
+    dt_text(18, y + 40, &dt_font_big, T->muted, DT_LEFT, "Measuring...");
+  } else if (!m->fl_state) {
+    dt_text(18, y + 14, &dt_font_big, T->strong, DT_LEFT, "Connect the filter");
+    wrap(18, y + 46, DT_W - 36, &dt_font_body, T->para, "Between PORT 1 and PORT 2, with two cables. Then press MEASURE.", 18);
+  } else if (m->fl_type == DTM_FILT_NOSIG) {
+    dt_text(18, y + 26, &dt_font_title, T->warn, DT_LEFT, "No signal");
+    dt_text(18, y + 64, &dt_font_body, T->para, DT_LEFT, "Nothing gets from PORT 1 to PORT 2");
+  } else {
+    // The big number: what your band loses in it (or gains)
+    bool gain = m->fl_loss > DB_GAIN;
+    float a = m->fl_loss < 0 ? -m->fl_loss : gain ? m->fl_loss : 0;
+    bool floor = !gain && a > 60.0f;                  // more than the H4 can tell from nothing
+    if (floor) a = 60.0f;
+    p = cat(b1, kind[m->fl_type]); p = cat(p, gain ? ", GAIN IN " : ", LOSS IN "); cat(p, m->band);
+    dt_text(18, y + 6, &dt_font_small, T->muted, DT_LEFT, dt_strdup(b1));
+    dt_fmt_fixed(b2, a, a < 9.95f ? 1 : 0);
+    dt_text(14, y + 14, &dt_font_huge, m->fl_type == DTM_FILT_FLAT ? T->strong : a <= 1.0f || gain ? T->good : a <= 3.0f ? T->strong : T->warn, DT_LEFT, dt_strdup(b2));
+    dt_text(14 + dt_text_width(&dt_font_huge, b2) + 8, y + 62, &dt_font_big, T->text, DT_LEFT, floor ? "dB or more" : "dB");
+    if (m->fl_type != DTM_FILT_FLAT) {                // is your band inside what it passes?
+      bool blocked = m->fl_type == DTM_FILT_NOTCH ? m->fl_inside : !m->fl_inside;
+      p = cat(b1, m->band); cat(p, blocked ? " IS BLOCKED" : " PASSES");
+      dt_text(DT_W - 14, y + 6, &dt_font_small, blocked ? T->warn : T->good, DT_RIGHT, dt_strdup(b1));
+      if (!blocked) check_mark(DT_W - 44, y + 44, 28, 5, T->good);
+    }
+  }
+  y += h;
+  if (!m->fl_state || m->fl_busy || m->fl_type == DTM_FILT_NOSIG) { soft_keys(m); return; }
+  int rh = 29;
+  if (m->fl_type == DTM_FILT_BAND || m->fl_type == DTM_FILT_NOTCH) {
+    p = dt_fmt_fixed(b1, m->fl_lo / 1e6f, m->fl_lo < 100000000U ? 3 : 2); p = cat(p, " " NDASH " ");
+    p = dt_fmt_fixed(p, m->fl_hi / 1e6f, m->fl_hi < 100000000U ? 3 : 2); cat(p, " MHz");
+    row(y, rh, m->fl_type == DTM_FILT_BAND ? "PASSES" : "BLOCKS", dt_strdup(b1), T->text); y += rh;
+    dt_fmt_freq(b1, m->fl_hi - m->fl_lo);
+    row(y, rh, "WIDTH AT 3 dB", dt_strdup(b1), T->text); y += rh;
+    if (m->fl_type == DTM_FILT_NOTCH) {
+      p = fmt_db(b1, m->fl_peak, false); p = cat(p, " at "); dt_fmt_freq(p, m->fl_f);
+      row(y, rh, "DEEPEST", dt_strdup(b1), T->text); y += rh;
+    } else {
+      dt_fmt_freq(b1, m->fl_lo / 2 + m->fl_hi / 2);
+      row(y, rh, "CENTER", dt_strdup(b1), T->text); y += rh;
+    }
+  } else if (m->fl_type == DTM_FILT_LOW || m->fl_type == DTM_FILT_HIGH) {
+    p = cat(b1, m->fl_type == DTM_FILT_LOW ? "up to " : "from "); dt_fmt_freq(p, m->fl_type == DTM_FILT_LOW ? m->fl_hi : m->fl_lo);
+    row(y, rh, "PASSES", dt_strdup(b1), T->text); y += rh;
+    p = fmt_db(b1, m->fl_peak, false);
+    row(y, rh, "LEAST LOSS", dt_strdup(b1), T->text); y += rh;
+  } else {                                            // flat: a cable, an attenuator or an amplifier
+    p = dt_fmt_fixed(b1, m->fl_lo / 1e6f, 2); p = cat(p, " " NDASH " "); p = dt_fmt_fixed(p, m->fl_hi / 1e6f, 2); cat(p, " MHz");
+    row(y, rh, "THE SAME WITHIN 3 dB", dt_strdup(b1), T->text); y += rh;
+  }
+  // What it does to half, twice and three times your frequency
+  if (m->fl_type != DTM_FILT_FLAT) {
+    dt_text(18, y + 8, &dt_font_small, T->muted, DT_LEFT, "AT OTHER FREQUENCIES");
+    y += 26;
+    for (int k = 0; k < 3; k++) {
+      if (m->fl_blk[k] > 0.5f) continue;              // not in the sweep
+      float v = m->fl_blk[k];
+      bool floor = v < -60.0f;                        // under what the H4 can tell from nothing
+      p = b1;
+      if (floor) { p = cat(p, "under "); v = -60.0f; }
+      fmt_db(p, v, true);
+      dt_text(18, y + (rh - dt_font_body.height) / 2, &dt_font_body, T->muted, DT_LEFT, m->fl_blk_name[k]);
+      dt_text(DT_W - 14, y + (rh - dt_font_body.height) / 2, &dt_font_body, v <= -30.0f ? T->good : T->text, DT_RIGHT, dt_strdup(b1));
+      dt_hline(0, y + rh - 1, DT_W, 1, T->rule);
+      y += rh;
+    }
+  }
+  soft_keys(m);
+}
+#endif
 
 //------------------------------------------------------------------------------
 // Cable Check
@@ -1345,5 +1556,8 @@ void dt_screen_build(const dt_model_t *m) {
     case DT_SCR_CABLE:    status_bar(m); build_cable(m); break;
     case DT_SCR_HELP:     status_bar(m); build_help(m); break;
     case DT_SCR_COAXT:    status_bar(m); build_coaxt(m); break;
+#ifdef DT_S21
+    case DT_SCR_FILTER:   status_bar(m); build_filter(m); break;
+#endif
   }
 }
