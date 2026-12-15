@@ -1881,6 +1881,63 @@ int main(int argc, char **argv) {
       expect("a band into a free slot starts at once", U.view == V_CAL_STEP && !U.cal_armed);
       attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
     }
+    printf("20f. Every band slot holding a band calibration (TrashHauler's DT-1.17 test 4 run, lines 2 and 15)\n");
+    // His stock slots 0-5 (50 kHz-900 MHz, 140-450, 144-148, 420-450, 3.5-54, 18-18.2 MHz) land in slots 1-6, slot 0
+    // free. Then HF ALL and VHF/UHF, and This band only on 20m, 33cm, 23cm, LoRa 868 and 2m. The import left in the
+    // LoRa/33cm slot (140-450 MHz) is then used by no band, since the VHF/UHF made here wins over it.
+    #define PRESET(r) (dt_band = -1, dt_go(V_CAL_SETUP, (r)), dt_select(), \
+                       attached = PART_OPEN, push(), attached = PART_SHORT, push(), attached = PART_LOAD, push())
+    { char b[200];
+      for (int i = 0; i < SAVEAREA_MAX; i++) slot_used[i] = false;
+      IMPORT(1, 50000, 900000000); IMPORT(2, 140000000, 450000000); IMPORT(3, 144000000, 148000000);
+      IMPORT(4, 420000000, 450000000); IMPORT(5, 3500000, 54000000); IMPORT(6, 18000000, 18200000);
+      dt_install_starters();
+      expect("LoRa/33cm has no calibration and an import holds its slot: its starter goes into the free slot 0",
+             slot_used[0] && slots[0]._reserved == DT_CAL_STARTER && slots[0]._cal_frequency0 == 800000000);
+      expect("so 33cm and LoRa 915 read on the starter, not NO CAL", dt_band_cal_slot(14) == 0 && dt_band_cal_slot(18) == 0);
+      PRESET(0);
+      expect("HF ALL replaces the starter in its slot without asking", U.view == V_CAL_DONE && slots[0]._cal_frequency0 == 1500000);
+      PRESET(1);
+      expect("VHF/UHF replaces the import in its slot without asking", U.view == V_CAL_DONE && slots[1]._cal_frequency0 == 45000000);
+      { static const int8_t band[] = {5, 14, 15, 17}, want[] = {6, 3, 4, 5};   // 20m, 33cm, 23cm, LoRa 868: narrowest import first
+        for (int k = 0; k < 4; k++) {
+          BAND_ONLY(band[k]);
+          snprintf(b, sizeof b, "%s goes to slot %d (saved to slot %d)", dt_bands[band[k]].name, want[k], dt_band_cal_slot(band[k]));
+          expect(b, dt_band_cal_slot(band[k]) == want[k] && OWN_SLOTS(band[k]) == 1);
+        } }
+      CAL_ONLY_SEL(11); dt_select();
+      expect("2m: every band slot holds a band calibration, and the import in slot 2 is no band's: it starts at once",
+             U.view == V_CAL_STEP && !U.cal_armed);
+      attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
+      expect("2m goes to slot 2, and 20m keeps its own", dt_band_cal_slot(11) == 2 && OWN_SLOTS(5) == 1 && dt_band_cal_slot(5) == 6);
+      BAND_ONLY(3);
+      expect("40m takes the old fixed slot 6 (20m back on HF ALL)", dt_band_cal_slot(3) == 6 && dt_band_cal_slot(5) == 0);
+      CAL_ONLY_SEL(11); dt_select();
+      expect("2m again starts at once, into its own slot", U.view == V_CAL_STEP && !U.cal_armed);
+      attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
+      snprintf(b, sizeof b, "line 15: 40m and 2m are both still there (40m slot %d, 2m slot %d)", dt_band_cal_slot(3), dt_band_cal_slot(11));
+      expect(b, OWN_SLOTS(3) == 1 && OWN_SLOTS(11) == 1 && dt_band_cal_slot(3) == 6 && dt_band_cal_slot(11) == 2);
+      // LoRa/33cm would now replace 2m's calibration in its slot: it asks, as This band only does
+      dt_band = -1; dt_go(V_CAL_SETUP, 2); dt_select(); dt_build_model();
+      snprintf(b, sizeof b, "LoRa/33cm asks before replacing 2m's calibration: \"%s\"", M.note ? M.note : "-");
+      expect(b, U.view == V_CAL_SETUP && U.cal_armed && M.note && !strcmp(M.note, "Replaces what 2m uses. START again."));
+      expect("...and its row says press again", M.items[2].value && !strcmp(M.items[2].value, "press again"));
+      dt_move(1); dt_move(-1); dt_build_model();
+      expect("moving away and back cancels it", U.view == V_CAL_SETUP && !U.cal_armed && M.items[2].value && strcmp(M.items[2].value, "press again"));
+      dt_select(); dt_select();
+      expect("START again begins it", U.view == V_CAL_STEP && !U.cal_armed);
+      attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
+      expect("LoRa/33cm in its slot, and 2m back on VHF/UHF", slots[2]._cal_frequency0 == 800000000 && dt_band_cal_slot(11) == 1);
+      // A preset over a band calibration inside its own range, or over its own range again, starts at once
+      slots[2]._cal_frequency0 = 889000000; slots[2]._cal_frequency1 = 941000000;   // a 33cm band calibration
+      dt_band = -1; dt_go(V_CAL_SETUP, 2); dt_select();
+      expect("LoRa/33cm over a 33cm band calibration in its slot starts at once (33cm gets the new one)", U.view == V_CAL_STEP && !U.cal_armed);
+      attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
+      dt_band = -1; dt_go(V_CAL_SETUP, 0); dt_select();
+      expect("HF ALL again starts at once", U.view == V_CAL_STEP && !U.cal_armed);
+      attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
+    }
+    #undef PRESET
     #undef CAL_ONLY_SEL
     #undef IMPORT
     #undef FACTORY
