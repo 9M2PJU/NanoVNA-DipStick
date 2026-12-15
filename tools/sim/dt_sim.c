@@ -94,6 +94,7 @@ typedef struct { freq_t lo, hi; const char *name; } dt_band_t;
 #define DT_TUNE_UNCAL           // as nanovna.h: Tune Mode drops another range's calibration where none covers f (#165)
 #define DT_BUILD_DAY "2026-12-15"   // the build time, as the Makefile gives it to the H4. Fixed here,
 #define DT_BUILD_HM "20:07"         // so the About fingerprints do not change with the clock
+#define DT_RES_MARK             // and the resonance marks on the Smith and R + jX charts
 #endif
 #ifdef DT_CUSTOM_RANGE
 #define DT_BAND_CUSTOM    DT_BAND_COUNT
@@ -106,6 +107,11 @@ enum {
 };
 enum { DT_ITU_R1 = 1, DT_ITU_R2 = 2, DT_ITU_R3 = 3 };
 typedef struct { uint8_t flags, stamp; float swr, r, x; freq_t f_dip, bw_lo, bw_hi; } dt_result_t;
+#ifdef DT_RES_MARK              // as nanovna.h
+typedef struct { freq_t f; float r, swr; } dt_reson_t;
+#define DT_X_DEAD 2.0f
+int dt_resonances(dt_reson_t *out, int max, int8_t *side, float dead);
+#endif
 extern const dt_band_t dt_bands[DT_BANDS_ALL];
 #ifdef DT_CUSTOM_RANGE
 extern freq_t dt_custom_lo, dt_custom_hi;
@@ -3083,6 +3089,66 @@ int main(int argc, char **argv) {
     memcpy(slots, keep, sizeof keep); memcpy(slot_used, used, sizeof used); memcpy(fake_flash, page, sizeof page);
     DT_CFG_BAND = cfg_band; attached = PART_ANTENNA;
     custom_reboot();
+  }
+#endif
+#ifdef DT_RES_MARK
+  printf("36. Smith and R + jX charts: where X crosses zero (#76)\n");
+  { char b[160];
+    #define RES_SNAP(n) (dt_build_model(), dt_render(), expect(n " fits its display list", !dt_gfx_overflow()), shot(n))
+    attached = PART_ANTENNA; n_res = 1; res[0] = (typeof(res[0])){14.05e6, 60, 12};
+    dt_select_band(5); dt_band = 5;
+    U.chart_adv = 1; U.chart = DT_CHART_SMITH; U.mk_set = 0; dt_go(V_CHART, 0); loop_once(); dt_build_model();
+    snprintf(b, sizeof b, "the 20m dipole: one resonance, %.4f MHz, R %.1f, SWR %.2f, Smith at %.3f", M.res_f / 1e6, M.res_r, M.res_swr, M.res_x[0]);
+    expect(b, M.cal && M.res_n == 1 && M.res_sel == 0 && fabs((double)M.res_f - 14.05e6) < 5e3 && fabsf(M.res_r - 60) < 1 &&
+           fabsf(M.res_swr - 1.2f) < 0.02f && fabsf(M.res_x[0] - 10.0f / 110) < 0.01f);
+    RES_SNAP("res_smith");
+    keyl("CHART"); loop_once(); dt_build_model();
+    expect("R + jX: the same one, a third of the way along the 20m view", U.chart == DT_CHART_RX && M.res_n == 1 && fabs((double)M.res_f - 14.05e6) < 5e3 &&
+           fabsf(M.res_x[0] - (14.05f - 13.825f) / 0.7f) < 0.01f);
+    RES_SNAP("res_rx");
+    keyl("CHART"); loop_once(); dt_build_model();
+    expect("the SWR chart has no marks", U.chart == DT_CHART_SWR && !M.res_n);
+    // A 40m / 20m fan dipole on a typed range, 5 to 16 MHz: two series resonances, a parallel one between
+    { freq_t lo0 = dt_custom_lo, hi0 = dt_custom_hi;
+      n_res = 2; res[0] = (typeof(res[0])){7.10e6, 55, 14}; res[1] = (typeof(res[1])){14.20e6, 65, 14};
+      dt_custom_lo = 5000000; dt_custom_hi = 16000000; dt_open_band(DT_BAND_CUSTOM); loop_once();
+      U.chart_adv = 1; U.chart = DT_CHART_RX; U.mk_set = 1; dt_go(V_CHART, 0); loop_once();
+      U.mk = (uint8_t)((14.2 - 5.0) / 11.0 * (DT_CHART_MAX - 1) + 0.5); dt_build_model();
+      snprintf(b, sizeof b, "three crossings (%d), the line under the chart is the one nearest the marker: %.4f MHz", M.res_n, M.res_f / 1e6);
+      expect(b, M.cal && M.res_n == 3 && M.res_sel == 2 && fabs((double)M.res_f - 14.2e6) < 60e3);
+      RES_SNAP("res_rx_fan");
+      U.chart = DT_CHART_SMITH; loop_once(); dt_build_model();
+      expect("the parallel one sits out to the right on the Smith chart", M.res_n == 3 && M.res_x[1] > 0.5f && M.res_x[0] < 0.2f && M.res_x[2] < 0.2f);
+      U.mk = 15; dt_build_model();
+      expect("marker moved low: the line describes the 7.1 MHz one", M.res_sel == 0 && fabs((double)M.res_f - 7.1e6) < 60e3);
+      RES_SNAP("res_smith_fan");
+      keyl("BACK"); dt_custom_lo = lo0; dt_custom_hi = hi0; U.chart_adv = 1; U.chart = DT_CHART_RX;
+    }
+    // A flat X, as on the user's 40m vertical (H4, 2026-12-17): a hump that peaks only a little
+    // past the dead band. The crossings are where the raw values cross, not a line across the gap.
+    { dt_select_band(3); dt_band = 3; U.chart = DT_CHART_RX; U.mk_set = 1; dt_go(V_CHART, 0); loop_once();
+      int np = sweep_points; double h = (np - 1) / 2.0, w = 0.23 * (np - 1);   // X = 0 at h +- w
+      for (int i = 0; i < np; i++) {
+        double complex z = 50 + I * 2.5 * (1 - (i - h) * (i - h) / (w * w));   // X peaks at +2.5 ohm
+        double complex g = (z - 50) / (z + 50);
+        measured[0][i][0] = (float)creal(g); measured[0][i][1] = (float)cimag(g);
+      }
+      U.mk = 0; dt_build_model();
+      double want = (h - w) / (np - 1), got = M.res_n ? M.res_x[M.res_sel] : -1;
+      snprintf(b, sizeof b, "a flat 2.5 ohm hump: %d crossings, the first at %.4f of the sweep (true %.4f)", M.res_n, got, want);
+      expect(b, M.res_n == 2 && fabs(got - want) < 0.5 / (np - 1));
+      U.chart = DT_CHART_SMITH; dt_build_model();
+      expect("on the Smith chart, both at the centre", M.res_n == 2 && fabsf(M.res_x[0]) < 0.01f && fabsf(M.res_x[1]) < 0.01f);
+      U.chart = DT_CHART_RX; U.mk_set = 0; loop_once();
+    }
+    // The 20m dipole on 40m: X is negative across the sweep
+    n_res = 1; res[0] = (typeof(res[0])){14.05e6, 60, 12};
+    dt_select_band(3); dt_band = 3; U.mk_set = 0; dt_go(V_CHART, 0); loop_once(); dt_build_model();
+    expect("on 40m: no mark, and the usual note under the chart", M.cal && !M.res_n && M.note);
+    RES_SNAP("res_above");
+    keyl("BACK"); expect_view(V_ADV, -1);
+    dt_select_band(5); dt_band = 5; U.chart = DT_CHART_SWR; U.chart_adv = 0;
+    #undef RES_SNAP
   }
 #endif
   fails += golden_finish(argc, argv);

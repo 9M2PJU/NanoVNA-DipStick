@@ -1043,6 +1043,9 @@ typedef struct {
 // not leave the calibration of another range applied (from romeo-echo-mike's #165; this is what
 // read "No load" on everything in an uncalibrated Custom range, #147). H4 only, as above.
 #define DT_TUNE_UNCAL
+// DT-2.0: the Smith and R + jX charts mark where X crosses zero and print the resonance
+// under the chart (#76). H4 only, for the same reason.
+#define DT_RES_MARK
 #endif
 #ifdef DT_CUSTOM_RANGE
 // The custom range is one more row of dt_bands[], after the presets. dt_band_lo/hi give its

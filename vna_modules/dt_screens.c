@@ -946,6 +946,17 @@ static void smith_circle(float cx, float cy, float rad, int n, dt_color_t c) {
   dt_polyline(p, k, 1, c);
 }
 
+#ifdef DT_RES_MARK
+// Resonance marks (#76): a ring where X crosses zero, on the Smith chart's real axis or on the
+// R + jX chart's zero line. Drawn as small circles in the Smith chart's units.
+static void res_rings(const dt_model_t *m) {
+  bool sm = m->chart == DT_CHART_SMITH;
+  for (int i = 0; i < m->res_n; i++)
+    smith_circle(sm ? m->res_x[i] : (DT_CHART_PX - SM_CX + m->res_x[i] * (DT_CHART_PW - 1)) / SM_R,
+                 sm ? 0 : (float)(SM_CY - DT_CHART_PY - DT_CHART_PH / 2) / SM_R, 0.05f, 48, T->two_line);
+}
+#endif
+
 static void build_smith(const dt_model_t *m) {
   // Grid: outer circle, R = 0.5, 1, 2 circles, X = +-0.5, 1, 2 arcs, real axis
   smith_circle(0, 0, 1, 48, T->border);
@@ -968,6 +979,9 @@ static void build_smith(const dt_model_t *m) {
   if (m->chart_n >= 2) {
     for (int i = 0; i < m->chart_n; i++) { dt_pts[2 * i] = smith_px(m->ca[i]); dt_pts[2 * i + 1] = smith_py(m->cb[i]); }
     dt_polyline(dt_pts, m->chart_n, 2, T->trace_color);
+#ifdef DT_RES_MARK
+    res_rings(m);
+#endif
     int mx = smith_px(m->ca[m->mk]), my = smith_py(m->cb[m->mk]);
     dt_rect(mx - 4, my - 4, 9, 9, T->strong);
     dt_rect(mx - 2, my - 2, 5, 5, T->bg);
@@ -1068,6 +1082,9 @@ static void build_rx_chart(const dt_model_t *m) {
     dt_polyline(dt_pts, m->chart_n, 2, T->text);
     for (int i = 0; i < m->chart_n; i++) { dt_pts[2 * i] = chart_x(m, i); dt_pts[2 * i + 1] = RY(m->ca[i]); }
     dt_polyline(dt_pts, m->chart_n, 2, T->trace_color);
+#ifdef DT_RES_MARK
+    res_rings(m);
+#endif
   }
   #undef RY
   chart_marker(m);
@@ -1205,6 +1222,15 @@ static void build_chart(const dt_model_t *m) {
     case DT_CHART_RX:    build_rx_chart(m); break;
     default:             build_swr_chart(m); break;
   }
+#ifdef DT_RES_MARK
+  if (m->res_n && m->cal) {                          // "RESONANT 14.050 MHz  R 60 ohm  SWR 1.20"
+    char t[48], *p = cat(t, "RESONANT ");             // 42 at most: "1234.567 MHz", R 99999
+    p = dt_fmt_freq(p, m->res_f);
+    p = cat(p, "  R "); p = dt_fmt_fixed(p, m->res_r, m->res_r < 9.95f ? 1 : 0); p = cat(p, " " OHM "  SWR ");
+    if (m->res_swr < 9.995f) dt_fmt_fixed(p, m->res_swr, 2); else cat(p, "HI");
+    dt_text(DT_W / 2, DT_KEYS_Y - 16, &dt_font_small, T->two_line, DT_CENTER, dt_strdup(t));
+  } else
+#endif
   if (m->note)
     dt_text(DT_W / 2, DT_KEYS_Y - 16, &dt_font_small, T->muted, DT_CENTER, m->note);
   soft_keys(m);

@@ -686,6 +686,34 @@ static const char *dt_help_text(uint8_t view) {
   return NULL;
 }
 
+#ifdef DT_RES_MARK
+// Where X crosses zero (#76). The reflection's imaginary part is zero there too, series or
+// parallel, and is a smooth line through both, which X is not at a parallel resonance. Only a
+// change of sign clear of a small dead band counts, so noise around zero is not a string of
+// resonances; the crossing itself is the last one in the raw values before it, so a flat X
+// that hovers near zero (a 40m vertical, say) is not read as a straight line across the gap.
+// k: the marker's sweep point. The line under the chart describes the crossing nearest it.
+static void __attribute__((noinline)) dt_res_find(int k) {
+  float bd = 1e9f, bp = 0, gl = 0, pg = 0, pr = 0, ga = 0, gb = 0, ra = 0, rb = 0, gr, gi, r, x;
+  int n = 0, c = 0;
+  for (int i = 0; i < sweep_points; i++) {
+    dt_point(i, &gr, &gi, &r, &x);                            // gamma against the charts' 50 or 75 ohm
+    if (i && pg * gi <= 0) { c = i - 1; ga = pg; gb = gi; ra = pr; rb = gr; }   // raw crossing
+    pg = gi; pr = gr;
+    if (!(fabsf(gi) > DT_RES_DEAD)) continue;                 // NaN is skipped too
+    if (gl * gi < 0 && n < DT_RES_MAX) {                      // a crossing since the last clear point
+      float t = ga != gb ? ga / (ga - gb) : 0.5f, p = (float)c + t;
+      float d = fabsf(p - (float)k);
+      if (d < bd) { bd = d; bp = p; M.res_sel = n; }
+      M.res_x[n++] = U.chart == DT_CHART_SMITH ? ra + t * (rb - ra) : p / (float)(sweep_points - 1);
+    }
+    gl = gi;
+  }
+  M.res_n = n;
+  M.res_f = frequency0 + (uint32_t)(bp * (float)getFrequencyStep() + 0.5f);
+  dt_at_freq(M.res_f, &M.res_swr, &M.res_r, &x);              // the nearest point's
+}
+#endif
 static void dt_build_model(void) {
   memset(&M, 0, sizeof M);
   M.theme = DT_THEME_IDX;
@@ -1092,6 +1120,9 @@ static void dt_build_model(void) {
       dt_point(k, &gr, &gi, &M.r, &M.x);
       M.swr = dt_swr_point(k);
       M.mk_f = getFrequency(k);
+#ifdef DT_RES_MARK
+      if (U.chart != DT_CHART_SWR) dt_res_find(k);
+#endif
     }
     M.note = !M.cal ? "NO CAL: readings are rough" : "Jog moves the marker. Push: next chart";
     dt_set_keys(U.chart_adv ? "BACK" : "MENU", DT_KEY_DOWN, DT_KEY_UP, "CHART");

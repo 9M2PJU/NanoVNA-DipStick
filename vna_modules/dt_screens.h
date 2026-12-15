@@ -17,6 +17,9 @@
 #ifndef DT_S21
 #define DT_S21                // the PORT 2 screens (Loss / Gain, Filter Check, Choke Check) and the THRU step
 #endif
+#ifndef DT_RES_MARK
+#define DT_RES_MARK           // the Smith and R + jX charts mark where X crosses zero (#76)
+#endif
 #endif
 
 typedef struct {
@@ -76,6 +79,8 @@ extern uint8_t dt_help_clipped;      // set by the last help page drawn if any o
 
 #define DT_CURVE_MAX  64
 #define DT_CHART_MAX  101
+#define DT_RES_MAX    4             // resonances marked on a chart (DT_RES_MARK)
+#define DT_RES_DEAD   0.02f         // |gamma imag| that counts as neither sign: about 2 ohm of X at 50 ohm
 
 typedef struct {
   const char *label;
@@ -122,6 +127,14 @@ typedef struct {
   uint32_t mk_f;               // marker frequency
   float ca[DT_CHART_MAX];      // SWR / gamma real / R
   float cb[DT_CHART_MAX];      // -    / gamma imag / X
+#ifdef DT_RES_MARK
+  // Smith and R + jX: where X crosses zero (#76). The line under the chart describes res_sel,
+  // the one nearest the marker.
+  uint8_t res_n, res_sel;
+  float res_x[DT_RES_MAX];     // where: Smith, gamma (on the real axis); R + jX, 0 to 1 along the sweep
+  uint32_t res_f;
+  float res_r, res_swr;
+#endif
   // cable check
   uint8_t cab_flags;           // DT_CABLE_* (0 = not measured yet), plus busy below
   uint8_t cab_busy, cab_feet, cab_nocal;
