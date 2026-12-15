@@ -1,5 +1,56 @@
 # Dude Tested firmware changelog
 
+## DT-1.17 (4" NanoVNA-H4)
+Fixes only, no new features. Most of them came from KJ5HST's review of the H4
+build (issues #120 to #130).
+- **Fixed: installing over the stock firmware erased the factory calibration**
+  (issue #127). The DT-1.16 file was slightly too big and ran into the place
+  where the stock firmware keeps its first saved calibration. The file now
+  ends before it, and the build stops if it ever grows past that point. If
+  DT-1.16 cost you the factory calibration and you kept the backup from the
+  install steps: flash the backup, then DT-1.17, and it is imported.
+- **Fixed: importing from stock could lose calibrations.** Stock slots were
+  erased before they had been read (issue #120), and the stock firmware's
+  delay, offset and TDR settings came across with them (issue #121).
+- **"This band only" no longer overwrites another band's calibration without
+  asking** (issue #129). It picks a free slot first. When it has to replace
+  one, the row reads "press again" and the note names the band, for example
+  "Replaces what 70cm uses. START again." Calibrations brought in from stock
+  are replaced before ones made on the unit, narrowest first. The band list
+  shows each band's own slot.
+- **Fixed: a new band could show the previous band's sweep** in Antenna Check
+  and Tune Mode (issue #123), and BACK from the main menu could show Antenna
+  Check with another range's sweep (issue #124).
+- **Calibrate refuses a calibration whose OPEN and SHORT read alike**, with no
+  IGNORE (issue #122). BACK out of a calibration loads the saved one again.
+- **Starter calibrations say STARTER on every screen** and earn no rating
+  (issue #126).
+- Fixed: long numbers overran their space on the impedance, band-edge, Saved
+  Results and COMPARE screens (issue #125).
+- Fixed: on Saved Results the armed DELETE key now reads CONFIRM (issue #128).
+- Fixed: after changing the Generator chip setting, the receiver gain and the
+  generator are set up again at once (pull request #148).
+- The H4 waits for its measuring converter to be ready at start-up.
+- Known: with nothing connected, Antenna Check can flick between "No load" and
+  HIGH on a few bands, MURS among them (issue #170). It was in DT-1.16 too. A
+  fix is written and waits for room in the next version.
+- Known: "This band only" has four slots. Once all four hold calibrations
+  made on the unit, a fifth replaces one of them, and two bands can take turns
+  in the same slot. It asks first. A fix waits for room in the next version.
+- Known: on the very first start, before any band has been chosen, BACK on the
+  main menu does nothing. Choose a band once and it works.
+- Known: calibrations saved by stock firmware older than about v1.2.20 are
+  kept in a different place and are not imported. Calibrate after installing.
+- Run on real units. Across the test builds every line of the release
+  checklist passed on at least two different H4s (hardware 4.2, 4.3_MS and
+  4.4_ZK; the reports are in issue #176). Test 4, which is this file byte for
+  byte, was run on three of them: the general checks, the new "This band only"
+  questions and BACK from the menu on hardware 4.2 (alekm); the whole list but
+  USB and updating on a 4.4_ZK from stock, where the two "Known" items above
+  about "No load" and "This band only" were found (TrashHauler); and the
+  import, "This band only" and factory calibration checks on a second 4.4_ZK
+  (KJ5HST).
+
 ## DT-1.16 (4" NanoVNA-H4)
 - **MENU and BACK are always the last key, at the bottom right** (issue #100,
   asked for by mikepesh). The key that leaves a screen sat in five different
