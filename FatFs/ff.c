@@ -516,7 +516,15 @@ static const BYTE LfnOfs[] = {1,3,5,7,9,14,16,18,20,22,24,28,30};	/* FAT: Offset
 
 #if FF_USE_LFN == 1		/* LFN enabled with static working buffer */
 #if FF_FS_EXFAT
+#if _WORD_ACCESS == 1
+// With _WORD_ACCESS 1 the exFAT code reads and writes the 32 and 64-bit fields of this buffer in place,
+// and the two-word instructions the compiler uses for the 64-bit ones stop a Cortex-M4 at an address
+// that is not a multiple of 4. A byte array promises no alignment: built for size it landed 2 bytes
+// off, and every exFAT card stopped the H4 at the first file (issue #262).
+static BYTE	DirBuf[MAXDIRB(FF_MAX_LFN)] __attribute__((aligned(4)));	/* Directory entry block scratchpad buffer */
+#else
 static BYTE	DirBuf[MAXDIRB(FF_MAX_LFN)];	/* Directory entry block scratchpad buffer */
+#endif
 #endif
 static WCHAR LfnBuf[FF_MAX_LFN + 1];		/* LFN working buffer */
 #define DEF_NAMBUF
