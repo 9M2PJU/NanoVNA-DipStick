@@ -158,14 +158,19 @@ static void set_trace_enable(int t, bool e) { trace[t].enabled = e; }
 static void plot_set_measure_mode(int m) { measure_mode = m; }
 static void request_to_redraw(int f) { (void)f; }
 static const properties_t *get_properties(int id) { return slot_used[id] ? &slots[id] : NULL; }
-static void set_sweep_points(int n) { sweep_points = n; }
+// As main.c: a sweep that completed is fresh until update_frequencies() changes what is swept.
+// set_sweep_frequency() and load_properties() always call it, set_sweep_points() when the count changes.
+static bool dt_sweep_fresh;
+static void set_sweep_points(int n) { if (n != sweep_points) dt_sweep_fresh = false; sweep_points = n; }
 static void set_sweep_frequency(int t, freq_t f) {
+  dt_sweep_fresh = false;
   if (t == ST_CW) { frequency0 = frequency1 = f; return; }
   if (t == ST_START) { frequency0 = f; if (frequency1 < f) frequency1 = f; }
   else { frequency1 = f; if (frequency0 > f) frequency0 = f; }
 }
 static int load_properties(int id) {
   const properties_t *p = &slots[id];
+  dt_sweep_fresh = false;
   cal_status = p->_cal_status; cal_frequency0 = p->_cal_frequency0; cal_frequency1 = p->_cal_frequency1;
   cal_sweep_points = p->_cal_sweep_points; frequency0 = p->_frequency0; frequency1 = p->_frequency1; sweep_points = p->_sweep_points;
   current_props._reserved = p->_reserved;
@@ -343,9 +348,32 @@ static void sim_flash_write(const void *buf) { memcpy(fake_flash, buf, DT_RESULT
 static int fails, shot_n;
 static const char *view_name[] = {"MENU", "CHECK", "MULTI", "GROUPS", "BANDS", "CAL_SETUP", "CAL_STEP", "CAL_DONE", "SETTINGS", "ABOUT", "SAVED", "TUNE", "KEYPAD", "CHART", "CABLE", "HELP", "CABLE_TBL", "COAXT", "ADV"};
 
+// Every soft-key label must be drawable in the key font (dt_screens.c soft_keys: dt_font_bodyb).
+// The fonts are subsets (tools/dtfont.py), and a character outside the subset has an empty glyph,
+// so it vanishes without a trace: "DELETE?" drew exactly as "DELETE".
+#include "dt_fonts.h"
+static void check_key_labels(void) {
+  static const char *reported[16]; static int n_reported;
+  for (int i = 0; i < 5 && M.keys[i]; i++) {
+    const char *s = M.keys[i];
+    if (s[0] == DT_KEY_DOWN[0] || s[0] == DT_KEY_UP[0]) continue;      // drawn as triangles
+    for (const unsigned char *c = (const unsigned char *)s; *c; c++) {
+      if (*c >= dt_font_bodyb.first && *c <= dt_font_bodyb.last && dt_font_bodyb.g[*c - dt_font_bodyb.first].adv) continue;
+      int seen = 0;
+      for (int j = 0; j < n_reported; j++) if (reported[j] == s) seen = 1;
+      if (!seen && n_reported < 16) {
+        reported[n_reported++] = s;
+        printf("  FAIL key \"%s\": the key font has no '%c', so it is not drawn\n", s, *c); fails++;
+      }
+      break;
+    }
+  }
+}
 static void loop_once(void) {           // one pass of the firmware's main loop
   sim_sweep();
+  dt_sweep_fresh = true;                 // main.c: the sweep completed
   if (!dt_ui_draw(REDRAW_PLOT)) {}
+  check_key_labels();
   sim_now += 300;
 }
 static void shot(const char *name) {
@@ -698,6 +726,15 @@ int main(int argc, char **argv) {
   dt_render(); shot("check_starter");
   dt_band = -1; dt_go(V_MENU, M_CAL);
   { int n0 = config_saves; dt_ui_start(); expect("no reinstall when starters are there", slots[0]._reserved == DT_CAL_STARTER); (void)n0; }
+  printf("1a. Only starters: every screen says STARTER, and starters earn no stars\n");
+  { int band0 = dt_band;
+    dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once(); dt_build_model();
+    expect("Antenna Check: STARTER, no stars", M.cal == 2 && M.stars == 0);
+    dt_go(V_MENU, M_TUNE); push(); loop_once(); dt_build_model();
+    expect("Tune: STARTER, no stars", U.view == V_TUNE && M.cal == 2 && M.stars == 0);
+    dt_go(V_CAL_SETUP, 0); dt_build_model(); expect("Calibrate list: STARTER", M.cal == 2);
+    dt_go(V_CABLE, 0); dt_build_model(); expect("Cable Check: STARTER", M.cal == 2);
+    dt_band = band0; }
   dt_go(V_MENU, M_CAL);
 
   printf("2. Calibrate HF ALL with the jog, including a wrong part\n");
@@ -745,6 +782,25 @@ int main(int argc, char **argv) {
   keyl("BACK");
   dt_go(V_CAL_SETUP, 1); dt_select(); attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
   expect("slot 1 saved", slot_used[1]);
+  printf("3b2. The same part twice, then IGNORE: no calibration may be saved from it\n");
+  { properties_t keep = slots[1]; bool used = slot_used[1];
+    slot_used[1] = false;
+    dt_go(V_CAL_SETUP, 1); dt_select();
+    attached = PART_OPEN; push(); attached = PART_OPEN; push(); expect("OPEN again on the SHORT step is caught", U.cal_warn == 1);
+    keyl("IGNORE"); expect("IGNORE goes on to the LOAD step", U.cal_step == 2 && !U.cal_warn);
+    attached = PART_LOAD; push();
+    expect("the LOAD step refuses it: OPEN and SHORT read alike", U.view == V_CAL_STEP && U.cal_warn == 5);
+    expect("nothing saved", !slot_used[1]);
+    dt_build_model();
+    int ignore_key = 0;
+    for (int i = 0; i < 5 && M.keys[i]; i++) if (!strcmp(M.keys[i], "IGNORE")) ignore_key = 1;
+    expect("no IGNORE on that warning", !ignore_key);
+    push(); expect("the jog push starts again from the OPEN step", U.cal_step == 0 && !U.cal_warn);
+    attached = PART_OPEN; push(); attached = PART_OPEN; push(); keyl("IGNORE"); attached = PART_LOAD; push();
+    keyl("REDO OPEN"); expect("so does REDO OPEN", U.cal_step == 0 && !U.cal_warn);
+    attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
+    expect("then a correct calibration saves", U.view == V_CAL_DONE && slot_used[1]);
+    slots[1] = keep; slot_used[1] = used; }
 
   printf("3c. The wrong-part check against readings recorded from a real H4, all three ranges\n");
   real_h4 = 1;
@@ -871,6 +927,15 @@ int main(int argc, char **argv) {
   keyl("MENU"); expect_view(V_MENU, M_CHECK);
   dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once();
 
+  printf("4g. A band step is not analysed with the old band's sweep\n");
+  expect("20m swept and analysed", U.have && dt_band == 5);
+  // One firmware pass: the 20m sweep completes, the band steps up in ui_process(), and
+  // draw_all() runs before any 17m sweep (main.c: sweep, ui_process, draw_all)
+  dt_sweep_fresh = true; dt_band_step(1); dt_ui_draw(REDRAW_PLOT);
+  expect("17m shows no result from the 20m sweep", dt_band == 6 && !U.have);
+  loop_once(); expect("17m's own sweep is analysed", U.have && U.res.f_dip >= frequency0 && U.res.f_dip <= frequency1);
+  dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once();
+
   printf("4f. Target SWR is the big number, best SWR in its own row\n");
   dt_build_model();
   expect("big number is the SWR at the 14.175 target, worse than the dip", M.t_swr > M.swr + 0.1f && fabsf(M.swr - 1.20f) < 0.02f);
@@ -905,8 +970,8 @@ int main(int argc, char **argv) {
   expect("only the newest 10 are kept", dt_saved_count() == 10 && DT_SAVED_AREA[0].seq == 2 && DT_SAVED_AREA[9].seq == 11);
   expect("new save is selected", U.view == V_SAVED && U.sel == 9);
   keyl("DELETE"); expect("DELETE asks first", U.del_armed && dt_saved_count() == 10);
-  dt_build_model(); expect("key reads DELETE?", !strcmp(M.keys[1], "DELETE?"));
-  keyl("DELETE?"); expect("second press deletes #11", dt_saved_count() == 9 && DT_SAVED_AREA[8].seq == 10 && U.sel == 8);
+  dt_build_model(); expect("key reads CONFIRM", !strcmp(M.keys[1], "CONFIRM"));
+  keyl("CONFIRM"); expect("second press deletes #11", dt_saved_count() == 9 && DT_SAVED_AREA[8].seq == 10 && U.sel == 8);
   keyl("DELETE"); jog(-1); expect("moving disarms DELETE", !U.del_armed);
   dt_go(V_SAVED, 0); push(); dt_build_model(); expect("compare from the list", U.view == V_CHECK && U.cmp_seq == 2 && M.ref_curve);
   keyl(DT_KEY_UP); expect("BAND up clears the compare", U.view == V_CHECK && dt_band == 6 && !U.cmp_seq);
@@ -948,6 +1013,15 @@ int main(int argc, char **argv) {
   U.tune_f = 600000000; dt_tune_apply(); loop_once(); dt_build_model();
   expect("no calibration at 600 MHz: warned", U.tune_cal < 0 && M.uncal);
   shot("tune_uncal");
+  U.tune_f = 14050000; dt_tune_apply(); loop_once();
+  expect("back at 14.050 MHz: SWR 1.20", U.tune_have && fabsf(U.tune_swr - 1.20f) < 0.03f);
+  // One firmware pass: the 14.050 sweep completes, the jog steps to 14.150 in ui_process(),
+  // and draw_all() runs before the 14.150 sweep
+  dt_sweep_fresh = true; U.tune_f = 14150000; dt_tune_apply(); dt_ui_draw(REDRAW_PLOT);
+  expect("14.150 MHz is not given the 14.050 reading", !U.tune_have && U.tune_best == 0);
+  loop_once(); expect("its own reading follows (SWR 1.30), and best is that reading, not 1.20",
+                      U.tune_have && U.tune_swr > 1.25f && fabsf(U.tune_best - U.tune_swr) < 1e-4f);
+  U.tune_f = 600000000; dt_tune_apply(); loop_once();
   printf("4e. Typing a frequency\n");
   keyl("FREQ"); expect_view(V_KEYPAD, 0);
   dt_build_model(); expect("Tune's number pad: its own title, no RESET key", !U.kp_target && !strcmp(M.title, "ENTER FREQUENCY") && !M.keys[3]);
@@ -1024,6 +1098,29 @@ int main(int argc, char **argv) {
   expect_view(V_CAL_SETUP, 1); shot("nocal_to_setup");
   slot_used[1] = true;
 
+  printf("8d. BACK from the main menu opens Antenna Check on its band, swept as that band\n");
+  dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once();
+  dt_go(V_CAL_SETUP, 1); dt_select();                       // Calibrate VHF/UHF: sweeps 45-475 MHz
+  attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push(); attached = PART_ANTENNA;
+  expect_view(V_CAL_DONE, -1);
+  keyl("MENU"); long_push();
+  expect("after calibrating VHF/UHF, BACK opens 20m sweeping 20m", U.view == V_CHECK && dt_band == 5 && frequency0 == 13825000);
+  slot_used[1] = false; dt_open_band(19); expect_view(V_CAL_SETUP, 1);   // Airband without its calibration
+  keyl("MENU"); long_push();
+  expect("Airband sent to Calibrate, then BACK: Airband sweeping Airband", U.view == V_CHECK && dt_band == 19 && frequency0 == 108500000);
+  slot_used[1] = true;
+
+  printf("8e. BACK out of a calibration part-way: the saved calibration is in use again\n");
+  dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once();
+  expect("20m calibrated before", (cal_status & CALSTAT_APPLY) && cal_frequency0 == 1500000);
+  dt_go(V_CAL_SETUP, 0); dt_select();                       // Calibrate HF ALL
+  attached = PART_OPEN; push(); attached = PART_ANTENNA;
+  expect("mid-calibration: none in use", U.view == V_CAL_STEP && !(cal_status & CALSTAT_APPLY));
+  keyl("BACK");
+  expect("BACK: the saved HF ALL is loaded again", U.view == V_CAL_SETUP && (cal_status & CALSTAT_APPLY) && cal_frequency0 == 1500000);
+  keyl("MENU"); dt_build_model();
+  expect("the menu says OK, not NEEDED", U.view == V_MENU && !strcmp(M.items[M_CAL].value, "OK"));
+
   printf("8b. CB and 23cm presets\n");
   dt_go(V_GROUPS, 3); push(); for (int i = 0; i < 4; i++) jog(1);
   expect_view(V_BANDS, 4); push(); expect("CB opens with the HF ALL calibration", U.view == V_CHECK && dt_band == 23 && cal_frequency0 == 1500000);
@@ -1031,7 +1128,7 @@ int main(int argc, char **argv) {
   expect_view(V_BANDS, 5); push(); expect("23cm has no preset cal: goes to This band only", U.view == V_CAL_SETUP && U.sel == 3);
   push(); expect("23cm cal sweeps 1210-1330 MHz", frequency0 == 1210000000U && frequency1 == 1330000000U);
   attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
-  expect("23cm calibrated into a band slot", U.view == V_CAL_DONE && slot_used[3 + (15 & 3)]);
+  expect("23cm calibrated into a band slot", U.view == V_CAL_DONE && dt_band_cal_slot(15) >= 3);
   attached = PART_ANTENNA; push(); expect("then Antenna Check on 23cm", U.view == V_CHECK && dt_band == 15);
   shot("check_23cm");
 
@@ -1565,6 +1662,204 @@ int main(int argc, char **argv) {
     }
     attached = PART_ANTENNA;
   }
+
+  printf("12. Numbers too long for their text buffers\n");
+  { char b[40];
+    dt_fmt_fixed(b, INFINITY, 2); expect("an infinite value is capped at 99999.00 (the cast was undefined)", !strcmp(b, "99999.00"));
+    dt_fmt_fixed(b, 1e7f, 1); expect("ten million ohms shows as 99999.0", !strcmp(b, "99999.0"));
+    dt_fmt_fixed(b, -1.236f, 2); expect("ordinary values are unchanged", !strcmp(b, "-1.24")); }
+  dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once();
+  for (int i = 0; i < sweep_points; i++) { measured[0][i][0] = 0.995f; measured[0][i][1] = 0; }   // both band edges unreadable,
+  measured[0][sweep_points / 2][0] = 0.2f;                                                          // one point a real load
+  dt_sweep_fresh = true; dt_ui_draw(REDRAW_PLOT); dt_build_model();
+  expect("Antenna Check with both band edges unreadable draws", M.swr_edge_lo > 99 && M.swr_edge_hi > 99);
+  dt_go(V_CHART, 0); U.chart = DT_CHART_SWR; loop_once();
+  { float complex z = 1e6f + 1e6f * I, g = (z - 50) / (z + 50);   // just short of an open, at 45 degrees
+    U.mk_set = 1; U.mk = 0; measured[0][0][0] = crealf(g); measured[0][0][1] = cimagf(g);
+    dt_build_model(); expect("chart marker at about a million ohms R and X", M.r > 1e5f && M.x > 1e5f);
+    dt_render(); U.mk_set = 0; }
+  memset(fake_flash, 0xFF, sizeof fake_flash);
+  attached = PART_LOAD;
+  dt_select_band(17); dt_band = 17; dt_go(V_CHECK, 0); loop_once(); int sa = dt_saved_add();
+  dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once(); int sb = dt_saved_add();
+  dt_go(V_SAVED, 0); dt_build_model();
+  expect("two results saved", sa >= 0 && sb >= 0 && M.n_items == 2);
+  expect("Saved Results row 1 reads \"#1  LoRa 868\"", !strcmp(M.items[0].label, "#1  LoRa 868"));
+  expect("row 2 reads \"#2  20m\"", !strcmp(M.items[1].label, "#2  20m"));
+  for (int i = 0; i < 98; i++) dt_saved_add();           // the number only grows: on to #100
+  dt_go(V_CHECK, 0); U.cmp_seq = 100; dt_build_model();
+  expect("COMPARE #100 fits its title", M.title && !strcmp(M.title, "COMPARE #100"));
+  U.cmp_seq = 0; attached = PART_ANTENNA;
+
+  printf("12b. DELETE in Saved Results asks before it deletes\n");
+  { int m = M_SAVED; dt_go(V_MENU, m); push(); expect_view(V_SAVED, -1);
+    int n0 = dt_saved_count();
+    keyl("DELETE"); dt_build_model();
+    expect("one tap: nothing deleted yet", dt_saved_count() == n0);
+    expect("...and the key now asks \"CONFIRM\"", M.keys[1] && !strcmp(M.keys[1], "CONFIRM"));
+    keyl("CONFIRM"); expect("a second tap deletes one", dt_saved_count() == n0 - 1); }
+  printf("20. This band only keeps the other calibrations\n");
+  { properties_t keep[SAVEAREA_MAX]; bool used[SAVEAREA_MAX];
+    memcpy(keep, slots, sizeof keep); memcpy(used, slot_used, sizeof used);
+    for (int i = 3; i < SAVEAREA_MAX; i++) slot_used[i] = false;
+    slots[6] = slots[0]; slots[6]._reserved = DT_CAL_IMPORTED;                 // what the stock import leaves
+    slots[6]._cal_frequency0 = 50000; slots[6]._cal_frequency1 = 900000000; slot_used[6] = true;
+    #define BAND_ONLY(b) (dt_select_band(b), dt_band = (b), dt_go(V_CAL_SETUP, 0), dt_build_model(), \
+                          dt_go(V_CAL_SETUP, M.n_items - 1), dt_select(), \
+                          (U.view == V_CAL_SETUP ? dt_select() : (void)0),   /* START again if it asked */ \
+                          attached = PART_OPEN, push(), \
+                          attached = PART_SHORT, push(), attached = PART_LOAD, push())
+    #define OWN_SLOTS(b) ({ freq_t lo_, hi_; dt_view_range(b, &lo_, &hi_); int n_ = 0; \
+                          for (int i_ = 0; i_ < SAVEAREA_MAX; i_++) n_ += slot_used[i_] && slots[i_]._cal_frequency0 == lo_ && slots[i_]._cal_frequency1 == hi_; n_; })
+    BAND_ONLY(3);                                                              // 40m: was slot 3 + (3 & 3) = 6
+    expect("40m band calibration saved", U.view == V_CAL_DONE && OWN_SLOTS(3) == 1);
+    expect("the imported calibration is still there", slot_used[6] && slots[6]._reserved == DT_CAL_IMPORTED && slots[6]._cal_frequency1 == 900000000);
+    BAND_ONLY(11);                                                             // 2m: was slot 3 + (11 & 3) = 6 too
+    expect("2m band calibration saved", OWN_SLOTS(11) == 1);
+    expect("40m's is still there", OWN_SLOTS(3) == 1);
+    expect("and so is the imported one", slot_used[6] && slots[6]._reserved == DT_CAL_IMPORTED);
+    BAND_ONLY(3);
+    expect("calibrating 40m again replaces its own copy (one 40m slot)", OWN_SLOTS(3) == 1 && OWN_SLOTS(11) == 1);
+    printf("20b. ...also when the stock import filled every band slot (DT-1.17 test 2, line 15)\n");
+    // Stock firmware with four or more saved calibrations: the import fills slots 6 to 3 from the top,
+    // so stock slot 0, the factory calibration, lands lowest (slot 3). Then the starters, as at power-on.
+    // The narrower imports are replaced first and the factory calibration last, so four band
+    // calibrations fit; a fifth takes its band's old fixed slot.
+    #define IMPORT(i, lo, hi) (slots[i] = keep[0], slots[i]._reserved = DT_CAL_IMPORTED, slots[i]._cal_status |= CALSTAT_APPLY, \
+                               slots[i]._cal_frequency0 = (lo), slots[i]._cal_frequency1 = (hi), slot_used[i] = true)
+    #define FACTORY(i) (slot_used[i] && slots[i]._reserved == DT_CAL_IMPORTED && slots[i]._cal_frequency0 == 50000 && slots[i]._cal_frequency1 == 900000000)
+    { static const int8_t band[] = {3, 11, 10, 14, 15};                       // 40m, 2m, 6m, 33cm, 23cm
+      static const int8_t want[] = {6, 4, 5, 3, 6};                         // narrowest import first, factory last, then 23cm's old slot
+      char b[160];
+      for (int i = 0; i < SAVEAREA_MAX; i++) slot_used[i] = false;
+      IMPORT(3, 50000, 900000000); IMPORT(4, 1000000, 60000000); IMPORT(5, 100000000, 200000000); IMPORT(6, 430000000, 440000000);
+      dt_install_starters();
+      expect("as the firmware leaves it: slots 3 to 6 imported, one starter (LoRa/33cm, slot 2)",
+             !slot_used[0] && !slot_used[1] && slot_used[2] && slots[2]._reserved == DT_CAL_STARTER &&
+             FACTORY(3) && slots[4]._reserved == DT_CAL_IMPORTED && slots[5]._reserved == DT_CAL_IMPORTED && slots[6]._reserved == DT_CAL_IMPORTED);
+      // Every band, by its own range and its old fixed slot 3 + (band & 3): with narrower imports left, none picks the factory one
+      { int bad = 0; char list[80] = "";
+        for (int bb = 0; bb < DT_BAND_COUNT; bb++) {
+          dt_band = bb; dt_view_range(bb, &cal_frequency0, &cal_frequency1);
+          if (dt_band_only_slot(cal_frequency0, cal_frequency1) == 3 && ++bad <= 4) { strcat(list, bad == 1 ? "; it would for " : ", "); strcat(list, dt_bands[bb].name); }
+        }
+        snprintf(b, sizeof b, "while narrower imports are left, none of the %d bands would replace the factory calibration%s%s",
+                 DT_BAND_COUNT, list, bad > 4 ? "..." : "");
+        expect(b, bad == 0); }
+      for (int k = 0; k < 5; k++) {
+        BAND_ONLY(band[k]);
+        int held = 0, own = 0, at = dt_band_cal_slot(band[k]);
+        for (int j = 0; j <= k; j++) held += OWN_SLOTS(band[j]) == 1;
+        for (int i = 3; i < SAVEAREA_MAX; i++) own += slot_used[i] && slots[i]._reserved == 0;
+        snprintf(b, sizeof b, "%s goes to slot %d (saved to slot %d)", dt_bands[band[k]].name, want[k], at);
+        expect(b, at == want[k] && OWN_SLOTS(band[k]) == 1);
+        if (k < 4) {
+          snprintf(b, sizeof b, "after %s: every band calibration made so far is still there (%d of %d)", dt_bands[band[k]].name, held, k + 1);
+          expect(b, held == k + 1);
+        } else {
+          snprintf(b, sizeof b, "after %s: four band calibrations in slots 3 to 6 (%d); 40m's old fixed slot went to it", dt_bands[band[k]].name, own);
+          expect(b, own == 4 && OWN_SLOTS(3) == 0);
+        }
+        if (k < 3) expect("...and the factory calibration is still in slot 3", FACTORY(3));
+      }
+      expect("20m and 1.25m, which only the factory calibration covered, have no calibration now",
+             dt_band_cal_slot(5) < 0 && dt_band_cal_slot(12) < 0);
+      dt_install_starters();                                                 // the next power-on
+      expect("after the next power-on they measure with starters (HF in slot 0, VHF/UHF in slot 1)",
+             slot_used[0] && slots[0]._reserved == DT_CAL_STARTER && slot_used[1] && slots[1]._reserved == DT_CAL_STARTER &&
+             dt_band_cal_slot(5) == 0 && dt_band_cal_slot(12) == 1);
+      expect("...and the four band calibrations are untouched", OWN_SLOTS(11) == 1 && OWN_SLOTS(10) == 1 && OWN_SLOTS(14) == 1 && OWN_SLOTS(15) == 1);
+      for (int k = 0; k < 5; k++) {
+        int at = dt_band_cal_slot(band[k]);
+        if (OWN_SLOTS(band[k]) != 1) continue;
+        BAND_ONLY(band[k]);
+        snprintf(b, sizeof b, "calibrating %s again reuses its own slot %d", dt_bands[band[k]].name, at);
+        expect(b, dt_band_cal_slot(band[k]) == at && OWN_SLOTS(band[k]) == 1);
+      }
+    }
+    printf("20c. ...and when the import filled all seven slots, the factory calibration in slot 0\n");
+    { static const int8_t band[] = {3, 11, 10, 15};                           // 40m, 2m, 6m, 23cm
+      char b[160]; int n = 0;
+      for (int i = 0; i < SAVEAREA_MAX; i++) slot_used[i] = false;
+      IMPORT(0, 50000, 900000000); IMPORT(1, 1000000, 30000000); IMPORT(2, 100000000, 500000000);
+      IMPORT(3, 3500000, 4000000); IMPORT(4, 14000000, 14350000); IMPORT(5, 144000000, 148000000); IMPORT(6, 420000000, 450000000);
+      dt_install_starters();
+      for (int i = 0; i < SAVEAREA_MAX; i++) n += slot_used[i] && slots[i]._reserved == DT_CAL_IMPORTED;
+      expect("no starter goes in: all seven slots still imported", n == SAVEAREA_MAX);
+      for (int k = 0; k < 4; k++) {
+        BAND_ONLY(band[k]);
+        int held = 0;
+        for (int j = 0; j <= k; j++) held += OWN_SLOTS(band[j]) == 1;
+        snprintf(b, sizeof b, "after %s (saved to slot %d): every band calibration made so far is still there (%d of %d)",
+                 dt_bands[band[k]].name, dt_band_cal_slot(band[k]), held, k + 1);
+        expect(b, held == k + 1);
+      }
+      expect("the factory calibration in slot 0 is untouched, and so are slots 1 and 2", FACTORY(0) &&
+             slots[1]._reserved == DT_CAL_IMPORTED && slots[1]._cal_frequency1 == 30000000 &&
+             slots[2]._reserved == DT_CAL_IMPORTED && slots[2]._cal_frequency1 == 500000000);
+    }
+    printf("20d. The band list shows each band calibration's own slot\n");
+    // dt_slot_name() used one buffer for every "SLOT n", and the list keeps a pointer per row:
+    // every row made here showed the last slot written (6m and 2m both "SLOT 4" on an H4).
+    { char b[160], want6[8], want2[8];
+      for (int i = 0; i < SAVEAREA_MAX; i++) slot_used[i] = false;
+      BAND_ONLY(11); BAND_ONLY(10);                                          // 2m, then 6m
+      int s2 = dt_band_cal_slot(11), s6 = dt_band_cal_slot(10);
+      snprintf(want2, sizeof want2, "SLOT %d", s2); snprintf(want6, sizeof want6, "SLOT %d", s6);
+      U.group = 1; dt_go(V_BANDS, 0); dt_build_model();                     // VHF / UHF: 6m is row 0, 2m row 1
+      const char *v6 = M.items[10 - DT_BAND_VU_FIRST].value, *v2 = M.items[11 - DT_BAND_VU_FIRST].value;
+      expect("2m and 6m are in two different slots made here", s2 >= 0 && s6 >= 0 && s2 != s6 &&
+             slots[s2]._reserved == 0 && slots[s6]._reserved == 0);
+      snprintf(b, sizeof b, "6m's row shows its own slot (%s, wants %s)", v6 ? v6 : "-", want6);
+      expect(b, v6 && strcmp(v6, want6) == 0);
+      snprintf(b, sizeof b, "2m's row shows its own slot (%s, wants %s)", v2 ? v2 : "-", want2);
+      expect(b, v2 && strcmp(v2, want2) == 0);
+    }
+    printf("20e. This band only asks before replacing a calibration another band uses\n");
+    #define CAL_ONLY_SEL(b) (dt_select_band(b), dt_band = (b), dt_go(V_CAL_SETUP, 0), dt_build_model(), dt_go(V_CAL_SETUP, M.n_items - 1))
+    { char b[200];
+      for (int i = 0; i < SAVEAREA_MAX; i++) slot_used[i] = false;
+      IMPORT(3, 50000, 900000000); IMPORT(4, 1000000, 60000000); IMPORT(5, 100000000, 200000000); IMPORT(6, 430000000, 440000000);
+      dt_install_starters();
+      // 40m would go to slot 6 (430-440 MHz, the narrowest import), which LoRa 433 is using
+      int lora433 = DT_BAND_LORA_FIRST;
+      expect("as set up: LoRa 433 uses the 430-440 MHz import in slot 6", dt_band_cal_slot(lora433) == 6);
+      CAL_ONLY_SEL(3); dt_select();
+      dt_build_model();
+      snprintf(b, sizeof b, "first START on 40m only asks (view %d, armed %d), and the row says press again", U.view, U.cal_armed);
+      expect(b, U.view == V_CAL_SETUP && U.cal_armed && M.items[DT_CAL_PRESETS].value && !strcmp(M.items[DT_CAL_PRESETS].value, "press again"));
+      snprintf(b, sizeof b, "it names the band: \"%s\"", M.note ? M.note : "-");
+      expect(b, M.note && strstr(M.note, "LoRa 433 uses.") && strstr(M.note, "START again"));
+      expect("nothing replaced yet", slot_used[6] && slots[6]._reserved == DT_CAL_IMPORTED);
+      dt_select();
+      expect("START again begins the calibration", U.view == V_CAL_STEP && !U.cal_armed);
+      attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
+      expect("...and 40m is saved in slot 6", dt_band_cal_slot(3) == 6 && slots[6]._reserved == 0);
+      // 2m would go to slot 4 (1-60 MHz), which every HF band but 40m uses, and 6m and CB: the first named, "and others"
+      CAL_ONLY_SEL(11); dt_select(); dt_build_model();
+      snprintf(b, sizeof b, "2m names one band, and others: \"%s\"", M.note ? M.note : "-");
+      expect(b, U.cal_armed && M.note && strstr(M.note, "160m and others use"));
+      dt_move(+1);
+      expect("moving the selection cancels it", !U.cal_armed && U.sel != DT_CAL_PRESETS);
+      dt_move(-1); dt_select();
+      expect("back on the row, START asks again", U.cal_armed && U.view == V_CAL_SETUP);
+      dt_go(V_MENU, M_CAL);
+      expect("leaving the screen cancels it", !U.cal_armed);
+      // No question: calibrating 40m again (its own slot), or a band into a free slot
+      CAL_ONLY_SEL(3); dt_select();
+      expect("calibrating 40m again starts at once", U.view == V_CAL_STEP && !U.cal_armed);
+      attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
+      for (int i = 0; i < SAVEAREA_MAX; i++) slot_used[i] = false;
+      CAL_ONLY_SEL(11); dt_select();
+      expect("a band into a free slot starts at once", U.view == V_CAL_STEP && !U.cal_armed);
+      attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
+    }
+    #undef CAL_ONLY_SEL
+    #undef IMPORT
+    #undef FACTORY
+    #undef BAND_ONLY
+    #undef OWN_SLOTS
+    memcpy(slots, keep, sizeof keep); memcpy(slot_used, used, sizeof used); attached = PART_ANTENNA; }
   fails += golden_finish(argc, argv);
   printf("\n%s: %d failure(s)\n", fails ? "FAILED" : "ALL PASSED", fails);
   return fails != 0;

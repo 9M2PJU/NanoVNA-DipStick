@@ -147,14 +147,19 @@ static void set_trace_enable(int t, bool e) { trace[t].enabled = e; }
 static void plot_set_measure_mode(int m) { measure_mode = m; }
 static void request_to_redraw(int f) { (void)f; }
 static const properties_t *get_properties(int id) { return slot_used[id] ? &slots[id] : NULL; }
-static void set_sweep_points(int n) { sweep_points = n; }
+// As main.c: a sweep that completed is fresh until update_frequencies() changes what is swept.
+// set_sweep_frequency() and load_properties() always call it, set_sweep_points() when the count changes.
+static bool dt_sweep_fresh;
+static void set_sweep_points(int n) { if (n != sweep_points) dt_sweep_fresh = false; sweep_points = n; }
 static void set_sweep_frequency(int t, freq_t f) {
+  dt_sweep_fresh = false;
   if (t == ST_CW) { frequency0 = frequency1 = f; return; }
   if (t == ST_START) { frequency0 = f; if (frequency1 < f) frequency1 = f; }
   else { frequency1 = f; if (frequency0 > f) frequency0 = f; }
 }
 static int load_properties(int id) {
   const properties_t *p = &slots[id];
+  dt_sweep_fresh = false;
   cal_status = p->_cal_status; cal_frequency0 = p->_cal_frequency0; cal_frequency1 = p->_cal_frequency1;
   cal_sweep_points = p->_cal_sweep_points; frequency0 = p->_frequency0; frequency1 = p->_frequency1; sweep_points = p->_sweep_points;
   current_props._reserved = p->_reserved;
@@ -385,7 +390,7 @@ static const char *sim_keys[4];   // the soft key labels as last drawn (see L_KE
 // Test driver
 //------------------------------------------------------------------------------
 static int fails, shot_n;
-static void loop_once(void) { sim_sweep(); dt_ui_draw(REDRAW_PLOT); sim_now += 300; }
+static void loop_once(void) { sim_sweep(); dt_sweep_fresh = true; dt_ui_draw(REDRAW_PLOT); sim_now += 300; }   // main.c: sweep, then draw
 static void shot(const char *name) {
   char path[256]; snprintf(path, sizeof path, "out_lite/%02d_%s.ppm", ++shot_n, name);
   FILE *f = fopen(path, "wb"); fprintf(f, "P6 240 320 255\n"); fwrite(fb, 1, sizeof fb, f); fclose(f);
@@ -467,6 +472,19 @@ int main(int argc, char **argv) {
   attached = PART_OPEN; keyl("MEASURE"); expect("an OPEN at the SHORT step is caught", L.cal_warn == 1 && L.cal_step == 1);
   attached = PART_SHORT; keyl("MEASURE"); attached = PART_LOAD; keyl("MEASURE");
   expect("calibrated and saved", L.view == LV_CAL_DONE && !L.cal_bad && slot_used[0]); screen("cal_done");
+  printf("1a2. The same part twice, then IGNORE: no calibration may be saved from it\n");
+  { bool keep = slot_used[0]; properties_t ks = slots[0];
+    slot_used[0] = false;
+    long_push(); L.sel = LM_CAL; push(); push();
+    attached = PART_OPEN; keyl("MEASURE"); attached = PART_OPEN; keyl("MEASURE");
+    expect("OPEN again on the SHORT step is caught", L.cal_warn == 1 && L.cal_step == 1);
+    keyl("IGNORE"); expect("IGNORE goes on to the LOAD step", L.cal_step == 2 && !L.cal_warn);
+    attached = PART_LOAD; keyl("MEASURE");
+    expect("the LOAD step refuses it: OPEN and SHORT read alike", L.view == LV_CAL_STEP && L.cal_warn == 5 && !slot_used[0]);
+    keyl("REDO"); expect("REDO starts again from the OPEN step", L.cal_step == 0 && !L.cal_warn);
+    attached = PART_OPEN; keyl("MEASURE"); attached = PART_SHORT; keyl("MEASURE"); attached = PART_LOAD; keyl("MEASURE");
+    expect("then a correct calibration saves", L.view == LV_CAL_DONE && slot_used[0]);
+    slots[0] = ks; slot_used[0] = keep; }
   printf("1b. A unit with a small raw signal (issue #45): the right parts give no warning\n");
   {
     bool keep = slot_used[0];
@@ -546,6 +564,12 @@ int main(int argc, char **argv) {
   L.view = LV_BANDS; L.sel = 5; push();
   loop_once(); loop_once();
   expect("20m open", L.view == LV_CHECK && dt_band == 5 && L.have);
+  // One firmware pass: the 20m sweep completes, the band steps up in ui_process(), and draw_all()
+  // runs before any 17m sweep (main.c: sweep, ui_process, draw_all)
+  dt_sweep_fresh = true; l_band_step(1); dt_ui_draw(REDRAW_PLOT);
+  expect("17m shows no result from the 20m sweep", dt_band == 6 && !L.have);
+  loop_once(); expect("17m's own sweep is analysed", L.have);
+  l_band_step(-1); loop_once(); loop_once(); expect("back on 20m", dt_band == 5 && L.have);
   screen("check_20m");
   res[0].fr = 14.19e6; live_check("check"); screen("check_on_target");
   res[0].fr = 13.70e6; live_check("check, dip below band");

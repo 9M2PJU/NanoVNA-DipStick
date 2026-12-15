@@ -110,3 +110,10 @@ ASSERT(ORIGIN(flash7) == __dt_save_area,
        "flash7 does not start at SAVE_PROP_CONFIG_ADDR: keep the .ld and hardware.h in step")
 ASSERT(ORIGIN(flash0) + LENGTH(flash0) <= __dt_save_area,
        "flash0 runs into the calibration area")
+
+/* DipStick: the image must end before the stock NanoVNA-D calibration slot 0 (0x08023800,
+   DT_OLD_BASE in vna_modules/dt_analyzer.c). dfu-util and CubeProgrammer erase every page the
+   image touches, so a longer image erases a factory calibration before it can be imported.
+   .data is the last section the image holds. */
+ASSERT(LOADADDR(.data) + SIZEOF(.data) <= 0x08023800,
+       "DipStick: the H4 image runs into stock calibration slot 0 (0x08023800)")

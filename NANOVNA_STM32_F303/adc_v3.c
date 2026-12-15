@@ -106,10 +106,16 @@
 static void initADCDriver(ADC_TypeDef *adc) {
   adc->CR = 0;                            // Master ADC calibration.
   adc->CR = ADC_CR_ADVREGEN_0;
+  // The ADC's voltage regulator needs 10 us to start before calibration may begin
+  for (volatile uint32_t i = 0; i < 2000; i++) ;
   adc->CR|= ADC_CR_ADCAL;
   while (adc->CR & ADC_CR_ADCAL);
-  adc->CR|= ADC_CR_ADEN;                  // Master ADC enabled here in order to reduce conversions latencies.
-  while ((adc->ISR & ADC_ISR_ADRD) == 0); // wait ready
+  // Enable the ADC. ADEN may not be set until 4 ADC clocks after calibration ends, so a
+  // single write straight after it can be lost, and ADRDY then never comes: the start hangs
+  // with a black screen. Keep setting ADEN until the ADC reports ready, as the H does (#107).
+  do {
+    adc->CR|= ADC_CR_ADEN;
+  } while ((adc->ISR & ADC_ISR_ADRD) == 0);
   // Set measure timings for all channels
   adc->SMPR1 = ADC_SMPR1_SMP_AN3(ADC_TOUCH_SMP_TIME) | ADC_SMPR1_SMP_AN4(ADC_TOUCH_SMP_TIME);
   adc->SMPR2 = ADC_SMPR2_SMP_AN17(ADC_VBAT_SMP_TIME) | ADC_SMPR2_SMP_AN18(ADC_VBAT_SMP_TIME) | ADC_SMPR2_SMP_AN16(ADC_VBAT_SMP_TIME);

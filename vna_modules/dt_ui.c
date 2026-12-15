@@ -77,7 +77,7 @@ static const struct { const char *name; freq_t f; } dt_loss_tbl[] = {
 // level down, under Advanced, so new ones never crowd the first screen.
 enum { M_CHECK, M_MULTI, M_TUNE, M_SWR, M_CABLE, M_SAVED, M_CAL, M_ADV, M_SETTINGS, M_COUNT };
 enum { A_SMITH, A_RX, A_COAXT, A_COUNT };   // the SWR Chart is on the main menu: an SWR curve is a beginner's view too
-#define DT_VERSION "DT-1.16"      // shown on the About screen (H4 and V2 builds)
+#define DT_VERSION "DT-1.17"      // shown on the About screen (H4 and V2 builds)
 #define DT_FV2_VERSION "V0.17"    // the NanoVNA-F V2 port's own version (the same number is in NANOVNA_F_V2/Makefile)
 #if defined(DT_FV2)
 #ifdef DT_FV3                     // NanoVNA-F V3: its own version number (the same number is in NANOVNA_F_V2/Makefile)
@@ -182,6 +182,7 @@ static struct {
   uint16_t cmp_seq;                    // saved result drawn in Antenna Check, 0 = none
   uint8_t del_armed;                   // DELETE pressed once, press again to delete
   uint8_t sd_armed;                    // Restore pressed once, press again to restore
+  uint8_t cal_armed;                   // This band only would replace a calibration another band uses: START again
   const char *sd_msg;                  // result of the last SD backup / restore
   uint8_t band_save;                   // band changed with the arrows, not saved yet
   uint8_t chart, mk, mk_set;           // chart type, marker sample, marker placed by the user
@@ -212,6 +213,7 @@ static struct {
   uint8_t kp_target;                   // the keypad was opened from Antenna Check, to type the TARGET (issue #68)
   const char *kp_err;
 } U;
+static char dt_cal_warn[64];                       // what dt_cal_start() found ("Replaces what " + band + " and others use. START again.")
 
 static const freq_t dt_tune_steps[] = {100, 1000, 10000, 100000, 1000000};
 #define DT_TUNE_STEPS (int)(sizeof dt_tune_steps / sizeof dt_tune_steps[0])
@@ -235,6 +237,11 @@ static int8_t dt_battery_pct(void) {
 static bool dt_cal_ok(void) { return (cal_status & CALSTAT_APPLY) != 0; }
 // For the status bar: 1 calibrated, 2 a built-in starter (approximate), 0 none
 static int dt_cal_state(void) { return !dt_cal_ok() ? 0 : current_props._reserved == DT_CAL_STARTER ? 2 : 1; }
+// The same for a saved slot (-1: none)
+static int dt_slot_state(int slot) {
+  const properties_t *p = slot >= 0 ? get_properties(slot) : NULL;
+  return !p || !(p->_cal_status & CALSTAT_APPLY) ? 0 : p->_reserved == DT_CAL_STARTER ? 2 : 1;
+}
 // Any calibration made on this unit (not a built-in starter)?
 static bool dt_own_cal(void) {
   for (int id = 0; id < SAVEAREA_MAX; id++) {
@@ -244,10 +251,12 @@ static bool dt_own_cal(void) {
   return false;
 }
 
-// Name for a saved slot: preset name if it is one of ours, else "SLOT n"
+// Name for a saved slot: preset name if it is one of ours, else "SLOT n". One buffer per slot:
+// the band list keeps the pointer for every row, so a shared one showed every row the last slot.
 static const char *dt_slot_name(int slot) {
-  static char buf[8];
-  if (slot < 0) return NULL;
+  static char name[SAVEAREA_MAX][8];
+  if (slot < 0 || slot >= SAVEAREA_MAX) return NULL;
+  char *buf = name[slot];
   { const properties_t *p = get_properties(slot);
     if (p && p->_reserved == DT_CAL_STARTER) return "STARTER"; }
   for (int i = 0; i < DT_CAL_PRESETS; i++)
@@ -280,6 +289,7 @@ static void dt_go(uint8_t view, uint8_t sel) {
   U.cab_pick = 0;
   U.vf_edit = 0;
   U.about_taps = 0;
+  U.cal_armed = 0;
   U.view = view;
   U.sel = sel;
   U.dirty = true;
@@ -547,7 +557,7 @@ static void dt_build_model(void) {
     dt_set_keys("MENU", DT_KEY_DOWN, ref ? "CLEAR" : "BAND", DT_KEY_UP);
     M.keys[4] = M.uncal ? "CAL" : "SAVE";
     if (ref) {
-      static char title[12], lbl[24];
+      static char title[16], lbl[24];          // "COMPARE #65535"
       strcpy(title, "COMPARE #"); dt_fmt_uint(title + 9, ref->seq);
       M.title = title;
       strcpy(lbl, "was "); dt_saved_text(lbl + 4, ref);
@@ -562,7 +572,7 @@ static void dt_build_model(void) {
       M.f_dip = U.res.f_dip; M.bw = U.res.bw_hi - U.res.bw_lo;
       dt_at_freq(M.target, &M.t_swr, &M.t_r, &M.t_x);
       // Stars rate the SWR at the target: that's where you'll operate
-      if ((U.res.flags & DTM_VALID) && !(U.res.flags & DTM_OPEN) && !M.uncal) M.stars = dt_stars(M.t_swr);   // no stars for rough readings
+      if ((U.res.flags & DTM_VALID) && !(U.res.flags & DTM_OPEN) && !M.uncal && M.cal != 2) M.stars = dt_stars(M.t_swr);   // no stars for rough readings (none or a starter)
       if (M.band_hi > M.band_lo) { M.swr_edge_lo = dt_swr_at_freq(M.band_lo); M.swr_edge_hi = dt_swr_at_freq(M.band_hi); }
       int n = sweep_points < DT_CURVE_MAX ? sweep_points : DT_CURVE_MAX;
       for (int i = 0; i < n; i++) M.curve[i] = dt_swr_point(i * (sweep_points - 1) / (n - 1));
@@ -623,7 +633,7 @@ static void dt_build_model(void) {
     break;
   }
   case V_CAL_SETUP:
-    M.screen = DT_SCR_LIST; M.title = "CALIBRATE"; M.cal = dt_cal_ok();
+    M.screen = DT_SCR_LIST; M.title = "CALIBRATE"; M.cal = dt_cal_state();
     for (int i = 0; i < DT_CAL_PRESETS; i++) M.items[i].value = dt_cal_ranges[i].span;
     M.items[0].label = "HF all bands"; M.items[1].label = "VHF / UHF"; M.items[2].label = "LoRa / 33cm";
 #ifdef DT_V2
@@ -636,6 +646,10 @@ static void dt_build_model(void) {
     M.n_items = DT_CAL_PRESETS;
     if (dt_band >= 0) { M.items[DT_CAL_PRESETS].label = "This band only"; M.items[DT_CAL_PRESETS].value = dt_bands[dt_band].name; M.n_items = DT_CAL_PRESETS + 1; }
     M.note = "You need the OPEN, SHORT and LOAD from the kit. Takes about a minute, and every band in the range is then ready to measure.";
+    if (U.cal_armed && U.sel == DT_CAL_PRESETS) {    // dt_cal_start(): another band uses the calibration it would replace
+      M.items[DT_CAL_PRESETS].value = "press again"; M.items[DT_CAL_PRESETS].value_warn = 1;
+      M.note = dt_cal_warn;
+    }
     dt_set_keys("MENU", "UP", "DOWN", "START");
     break;
   case V_CAL_STEP:
@@ -643,6 +657,7 @@ static void dt_build_model(void) {
     M.cal_step = U.cal_step; M.cal_done_mask = U.cal_done; M.cal_warn = U.cal_warn; M.cal_busy = U.cal_busy;
     M.key_wide_last = 1;
     if (U.cal_busy)      dt_set_keys("BACK", "MEASURING", NULL, NULL);
+    else if (U.cal_warn == 5) dt_set_keys("BACK", "REDO OPEN", NULL, NULL);
     else if (U.cal_warn == 4) dt_set_keys("BACK", "IGNORE", "REDO OPEN", NULL);
     else if (U.cal_warn) dt_set_keys("BACK", "IGNORE", "MEASURE AGAIN", NULL);
     else                 dt_set_keys("BACK", "MEASURE", NULL, NULL);
@@ -731,7 +746,7 @@ static void dt_build_model(void) {
     break;
   case V_TUNE:
     M.screen = DT_SCR_TUNE; M.title = "TUNE";
-    M.cal = U.tune_cal >= 0;
+    M.cal = dt_slot_state(U.tune_cal);             // STARTER when the slot in use is one
     M.uncal = U.tune_cal < 0;
     for (int b = 0; b < DT_BAND_COUNT; b++)
       if (U.tune_f >= dt_band_lo(b) && U.tune_f <= dt_band_hi(b)) { M.band = dt_bands[b].name; break; }
@@ -740,7 +755,7 @@ static void dt_build_model(void) {
       M.flags = DTM_VALID | (U.tune_swr > 50.0f || U.tune_swr != U.tune_swr ? DTM_OPEN : 0);
       M.swr = U.tune_swr; M.r = U.tune_r; M.x = U.tune_x;
       M.tune_best = U.tune_best;
-      if (!(M.flags & DTM_OPEN) && !M.uncal) M.stars = dt_stars(U.tune_swr);
+      if (!(M.flags & DTM_OPEN) && !M.uncal && M.cal != 2) M.stars = dt_stars(U.tune_swr);
     }
     dt_set_keys("MENU", "STEP", "\x81", "+");
     M.keys[4] = "FREQ";
@@ -789,7 +804,8 @@ static void dt_build_model(void) {
     const char *cname = dt_coax[ci].name;
     if (!U.cab_pick && !U.vf_edit && dt_vf_on()) { vf = dt_vf_hh() / 100.0f; cname = "Custom"; }
     M.screen = DT_SCR_CABLE; M.title = U.vf_edit ? "CUSTOM VF" : "CABLE CHECK";
-    M.cal = dt_any_cal_slot() >= 0;
+    { int cs = dt_cal_slot_for(3000000, 28000000);   // the HF calibration Cable Check measures with
+      M.cal = dt_slot_state(cs >= 0 ? cs : dt_any_cal_slot()); }
     M.cab_busy = U.cab_busy; M.cab_nocal = U.cab_nocal;
     M.cab_flags = U.cab.flags;
     M.cab_len = DT_C_MPS * vf * U.cab.delay / 2;
@@ -868,7 +884,7 @@ static void dt_build_model(void) {
     else             dt_set_keys("BACK", "kHz", "MHz", NULL);
     break;
   case V_SAVED: {
-    static char lbl[DT_SAVED_MAX][12];
+    static char lbl[DT_SAVED_MAX][20];      // "#65535  GMRS/FRS": 16 and the end
     int n = dt_saved_count();
     M.screen = DT_SCR_LIST; M.title = "SAVED RESULTS";
     for (int i = 0; i < n; i++) {
@@ -886,7 +902,8 @@ static void dt_build_model(void) {
     M.note = n ? "COMPARE lays the saved curve under a live sweep of the same band. The newest 10 are kept."
                : "Nothing saved yet. In Antenna Check, press SAVE to keep a result to compare against later.";
     M.key_wide_last = 1;
-    if (n) dt_set_keys("MENU", U.del_armed ? "DELETE?" : "DELETE", "COMPARE", NULL);
+    // Armed: "CONFIRM", not "DELETE?": the key font (dt_font_bodyb) has no '?', which vanished
+    if (n) dt_set_keys("MENU", U.del_armed ? "CONFIRM" : "DELETE", "COMPARE", NULL);
     else   dt_set_keys("MENU", NULL, NULL, NULL);
     break;
   }
@@ -941,7 +958,13 @@ bool dt_ui_draw(uint16_t redraw) {
       DT_LOG("alive act%d v%d sweeps%u renders%u flushes%u", U.active, U.view, dt_dbg_sweeps, dt_dbg_renders, dt_dbg_flushes); } }
 #endif
   if (!U.active) return false;
-  if (redraw & REDRAW_PLOT) {            // a sweep finished
+  if ((redraw & REDRAW_PLOT) && !dt_sweep_fresh) {
+    // What is swept changed (update_frequencies() asks for REDRAW_PLOT too) and no sweep of
+    // it has completed: measured[] still holds the old one, so show nothing until it has
+    U.have = false; U.tune_have = 0;
+    U.dirty = true;
+  } else if (redraw & REDRAW_PLOT) {     // a sweep of what is on screen finished
+    dt_sweep_fresh = false;
     dt_analyze(&U.res);
     U.have = true;
     if (U.view == V_CHECK || U.view == V_CHART) U.dirty = true;
@@ -1071,7 +1094,7 @@ static void dt_cal_begin(uint8_t range) {
 // rule), while another unit reads a LOAD at the OPEN step as low as 0.59. The LOAD step settles it:
 // a LOAD that reads the same as the OPEN step did means one of the two was the wrong part.
 static uint8_t dt_cal_check(uint8_t step) {
-  int n = sweep_points, votes_load = 0, votes_open = 0, votes_short = 0, votes_open_load = 0, judged = 0;
+  int n = sweep_points, votes_load = 0, votes_open = 0, votes_short = 0, votes_open_load = 0, judged = 0, es_bad = 0;
   if (step == 0) return 0;
   for (int i = 0; i < n; i++) {
     const float *o = cal_data[CAL_OPEN][i], *s = cal_data[CAL_SHORT][i], *l = cal_data[CAL_LOAD][i];
@@ -1096,6 +1119,13 @@ static uint8_t dt_cal_check(uint8_t step) {
         }
       }
       else if (dshort < 0.0625f * span2) votes_short++;
+      // Source match ES = (o' + s') / (o' - s'), with the LOAD taken off both. Any real bridge
+      // keeps |ES| well under 1 (0.14 to 0.16 on an H4, at most 0.14 on the weak H of #72); the
+      // same part at the OPEN and SHORT steps makes o' - s' about zero and |ES| huge, and the
+      // calibration computed from it would read every load as SWR 1.00.
+      float op0 = o[0] - l[0], op1 = o[1] - l[1], sp0 = s[0] - l[0], sp1 = s[1] - l[1];
+      if ((op0 + sp0) * (op0 + sp0) + (op1 + sp1) * (op1 + sp1) >
+          (op0 - sp0) * (op0 - sp0) + (op1 - sp1) * (op1 - sp1)) es_bad++;
     }
   }
   int half = judged / 2;
@@ -1105,8 +1135,36 @@ static uint8_t dt_cal_check(uint8_t step) {
   if (votes_load > half) return 3;
   if (votes_open > half) return 1;
   if (votes_short > half) return 2;
+  if (step == 2 && es_bad > half) return 5;          // OPEN and SHORT read alike: no IGNORE for this one
   return 0;
 }
+
+#ifndef DT_V2
+// Where "This band only" saves; the preset ranges keep slots 0 to DT_CAL_PRESETS - 1. It used to
+// be DT_CAL_PRESETS + (band & 3), so 40m, 2m, 23cm and Airband shared one slot, and the first
+// band calibration usually replaced the stock calibration the import had just put there.
+// Then one brought in was replaced only as a last resort, but a stock unit with four or more
+// calibrations has every band slot imported, so each band calibration replaced the one before.
+// Now: the same range calibrated again goes back into its own slot; otherwise a free slot, then
+// a starter, then one brought in (imported or from the card), the narrowest first so a wide
+// factory calibration goes last, then a band calibration made here, the old fixed slot first.
+_Static_assert(SAVEAREA_MAX > DT_CAL_PRESETS, "a slot for This band only");
+static bool dt_cal_brought(const properties_t *p) { return p->_reserved == DT_CAL_IMPORTED || p->_reserved == DT_CAL_FROM_SD; }
+static int dt_band_only_slot(freq_t lo, freq_t hi) {
+  int free_id = -1, starter = -1, brought = -1, own = -1;
+  freq_t span = 0;
+  for (int id = DT_CAL_PRESETS; id < SAVEAREA_MAX; id++) {
+    const properties_t *p = get_properties(id);
+    if (!p || !(p->_cal_status & CALSTAT_APPLY)) { if (free_id < 0) free_id = id; continue; }
+    if (p->_cal_frequency0 == lo && p->_cal_frequency1 == hi) return id;
+    freq_t w = p->_cal_frequency1 - p->_cal_frequency0;
+    if (p->_reserved == DT_CAL_STARTER) { if (starter < 0) starter = id; }
+    else if (dt_cal_brought(p)) { if (brought < 0 || w < span) { brought = id; span = w; } }
+    else if (own < 0 || id == DT_CAL_PRESETS + (dt_band & 3)) own = id;
+  }
+  return free_id >= 0 ? free_id : starter >= 0 ? starter : brought >= 0 ? brought : own;
+}
+#endif
 
 static void dt_cal_advance(void) {
   U.cal_warn = 0;
@@ -1118,12 +1176,41 @@ static void dt_cal_advance(void) {
 #ifdef DT_V2
   int slot = U.cal_range < DT_CAL_PRESETS ? dt_cal_ranges[U.cal_range].slot : DT_CAL_BAND_SLOT;
 #else
-  int slot = U.cal_range < DT_CAL_PRESETS ? dt_cal_ranges[U.cal_range].slot : 3 + (dt_band & 3);
+  int slot = U.cal_range < DT_CAL_PRESETS ? dt_cal_ranges[U.cal_range].slot : dt_band_only_slot(cal_frequency0, cal_frequency1);
 #endif
   current_props._reserved = 0;               // a new calibration is never "imported"
   U.cal_save_bad = caldata_save(slot) != 0 || !caldata_verify(slot);
   if (U.cal_save_bad) DT_LOG("cal save %d did not verify", slot);
   dt_go(V_CAL_DONE, 0);
+}
+
+// START on "This band only": if the slot it will save to holds a calibration another band is
+// using, name that band and wait for START again (a tap on the row counts as START). Recalibrating
+// the same band, a free slot, or a calibration no other band uses start at once.
+static void dt_cal_start(uint8_t range) {
+  if (range == DT_CAL_PRESETS && !U.cal_armed) {   // the row is there only with a band chosen
+    freq_t lo, hi;
+    dt_view_range(dt_band, &lo, &hi);
+#ifdef DT_V2
+    int s = DT_CAL_BAND_SLOT;
+#else
+    int s = dt_band_only_slot(lo, hi);
+#endif
+    const properties_t *p = get_properties(s);   // a slot without CALSTAT_APPLY is no band's: n stays 0
+    if (p && (p->_cal_frequency0 != lo || p->_cal_frequency1 != hi)) {
+      int n = 0, first = 0;
+      for (int b = 0; b < DT_BAND_COUNT; b++)
+        if (b != dt_band && dt_band_cal_slot(b) == s && !n++) first = b;
+      if (n) {
+        strcpy(dt_cal_warn, "Replaces what "); strcat(dt_cal_warn, dt_bands[first].name);
+        strcat(dt_cal_warn, n > 1 ? " and others use" : " uses");
+        strcat(dt_cal_warn, ". START again.");
+        U.cal_armed = 1; U.dirty = true; return;
+      }
+    }
+  }
+  U.cal_armed = 0;
+  dt_cal_begin(range);
 }
 
 // The SHORT step showed the OPEN was really a LOAD: back to step 1
@@ -1419,15 +1506,24 @@ static void dt_cx_use_vf(void) {
   dt_go(V_CABLE, 0);
 }
 
+static void dt_open_check(void);
 static void dt_back(void) {
   switch (U.view) {
-    case V_MENU:      dt_go(V_CHECK, 0); break;
+    // Through dt_open_check(): Calibrate (or a band sent there for want of one) leaves another
+    // range swept, and Antenna Check must not show it under this band's name
+    case V_MENU:      if (dt_band >= 0) dt_open_check(); break;
     case V_CHECK:     dt_go(V_MENU, M_CHECK); break;
     case V_MULTI:     dt_go(V_MENU, M_MULTI); break;
     case V_GROUPS:    dt_go(dt_band >= 0 ? V_CHECK : V_MENU, 0); break;
     case V_BANDS:     dt_go(V_GROUPS, U.group); break;
     case V_CAL_SETUP: dt_go(V_MENU, M_CAL); break;
-    case V_CAL_STEP:  dt_go(V_CAL_SETUP, U.cal_range); break;
+    // An abandoned calibration: dt_cal_begin() cleared the one in use, so load the saved one
+    // again (as Lite does). Without this the menu said NEEDED and readings were uncalibrated
+    // until a band was opened, though the saved calibration was untouched.
+    case V_CAL_STEP:
+      if (dt_band >= 0) dt_select_band(dt_band);
+      else { int sl = dt_any_cal_slot(); if (sl >= 0) load_properties(sl); }
+      dt_go(V_CAL_SETUP, U.cal_range); break;
     case V_CAL_DONE:  dt_go(V_MENU, M_CHECK); break;
     case V_SETTINGS:  dt_go(V_MENU, M_SETTINGS); break;
     case V_ABOUT:     dt_go(V_SETTINGS, S_ABOUT); break;
@@ -1743,7 +1839,7 @@ static void dt_select(void) {
     break;
   }
   case V_BANDS:     dt_open_band(dt_groups[U.group].first + U.sel); break;
-  case V_CAL_SETUP: dt_cal_begin(U.sel); break;
+  case V_CAL_SETUP: dt_cal_start(U.sel); break;
   case V_CAL_STEP:  if (!U.cal_busy) dt_cal_measure(); break;
   case V_CAL_DONE:  dt_open_check(); break;
   case V_SETTINGS:
@@ -1847,7 +1943,7 @@ static void dt_move(int dir) {
   }
   int n = dt_list_len();
   if (!n) return;
-  U.del_armed = 0; U.sd_armed = 0; U.sd_msg = NULL; U.dfu_armed = 0;
+  U.del_armed = 0; U.sd_armed = 0; U.sd_msg = NULL; U.dfu_armed = 0; U.cal_armed = 0;
   U.sel = (U.sel + n + (dir > 0 ? 1 : -1)) % n;
   U.dirty = true;
 }
@@ -1885,6 +1981,7 @@ static void dt_key(int k) {
   case V_CAL_STEP:
     if (U.cal_busy) break;
     if (k == 0) dt_back();
+    else if (U.cal_warn == 5) dt_cal_redo_open();
     else if (U.cal_warn && k == 1) dt_cal_advance();
     else if (U.cal_warn == 4) dt_cal_redo_open();
     else dt_cal_measure();
@@ -2096,7 +2193,7 @@ static void dt_ui_input(void) {
     if (status & EVT_BUTTON_SINGLE_CLICK) {
       if (btn_wait_release() == EVT_BUTTON_DOWN_LONG) dt_back();
       else if (U.view == V_CHECK) { dt_mode_cycle(1); U.dirty = true; }   // jog push: next MODE (hold or MENU: back)
-      else if (U.view == V_CAL_STEP && U.cal_warn == 4) dt_cal_redo_open();
+      else if (U.view == V_CAL_STEP && (U.cal_warn == 4 || U.cal_warn == 5)) dt_cal_redo_open();
       else if (U.view == V_CAL_STEP && U.cal_warn) dt_cal_measure();
       else dt_select();
     }

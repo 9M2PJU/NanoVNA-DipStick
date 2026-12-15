@@ -641,7 +641,11 @@ int dt_import_old_cal(void) {
   const uint32_t hdr = offsetof(properties_t, _cal_data);
   const uint32_t len = hdr + CAL_TYPE_COUNT * DT_OLD_POINTS * 2 * sizeof(float);
   int done = 0;
-  for (int j = 0; j < DT_OLD_SLOTS; j++) {
+  // Top slot first. DipStick's slots (10 KB) lie over the stock ones (16 KB), and each one
+  // overlaps only stock slots with the same or a higher number. Saving to the highest free
+  // slot while reading downwards therefore only ever erases stock slots already read; reading
+  // upwards erased stock slots 4 to 6 before they were read.
+  for (int j = DT_OLD_SLOTS - 1; j >= 0; j--) {
     const uint8_t *src = (const uint8_t *)(DT_OLD_BASE + j * DT_OLD_SIZE);
     const properties_t *h = (const properties_t *)src;        // header fields only
     if (h->magic != PROPERTIES_MAGIC || !(h->_cal_status & CALSTAT_APPLY)) { DT_LOG("import %d: none", j); continue; }
@@ -659,6 +663,14 @@ int dt_import_old_cal(void) {
     for (int id = SAVEAREA_MAX - 1; id >= 0 && dst < 0; id--) if (!get_properties(id)) dst = id;
     if (dst < 0) break;
     memcpy(&current_props, src, hdr);
+    // Not the stock firmware's settings that came with it: DipStick has no way to show or
+    // clear them, and they would apply to every sweep with this calibration (and to the
+    // starters saved after it). Back to what load_default_properties() sets.
+    current_props._electrical_delay[0] = current_props._electrical_delay[1] = 0.0f;
+    current_props._var_delay = 0.0f;
+    current_props._s21_offset = 0.0f;
+    current_props._portz = 50.0f;
+    current_props._mode &= ~DOMAIN_MODE;                       // frequency domain, not TDR
     int n_new = n_old <= SWEEP_POINTS_MAX ? n_old : SWEEP_POINTS_MAX;
     const float *oc = (const float *)(src + hdr);              // [CAL_TYPE_COUNT][DT_OLD_POINTS][2]
     for (int k = 0; k < CAL_TYPE_COUNT; k++)
