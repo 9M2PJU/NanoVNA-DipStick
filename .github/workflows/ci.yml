@@ -41,6 +41,17 @@ jobs:
           sed -n 's/^Part /- Part /p' parts.txt >> "$GITHUB_STEP_SUMMARY"
           echo "- Fixed RAM: $ram bytes (limit 32768, guaranteed on 128 KB-reporting H4s)" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: The SD card buffers start on a multiple of 4
+        run: |
+          # FatFs reads and writes these a word or two at a time, and a two-word access anywhere
+          # else stops the processor (issue #262)
+          for s in DirBuf spi_buffer; do
+            a=$(arm-none-eabi-nm build/H4.elf | awk -v s="$s" '$3 == s { print $1 }')
+            [ -n "$a" ] || { echo "$s is not in H4.elf"; exit 1; }
+            [ $(( 0x$a % 4 )) -eq 0 ] || { echo "$s is at 0x$a, which is not a multiple of 4"; exit 1; }
+            echo "$s at 0x$a"
+          done
+
       - name: Run the simulator tests
         working-directory: tools/sim
         env:
