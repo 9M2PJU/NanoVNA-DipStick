@@ -108,9 +108,18 @@ screen) until you flash the right one.
 3. The screen stays dark (on some units, blank white). That is update mode.
 4. Plug the H into the computer.
 
-From the stock firmware you can also use *CONFIG → EXPERT SETTINGS → DFU*.
-If DipStick Lite is already installed: *Menu → Settings → Firmware*, pressed
-twice.
+**If holding the jog does not work** (the H just starts normally, as some early
+units from 2019 do), use the menu of the firmware that is on it:
+
+- Stock NanoVNA-D firmware: *CONFIG → EXPERT SETTINGS → DFU*.
+- Older stock firmware (hugen79 0.x): *CONFIG → DFU → RESET AND ENTER DFU*.
+- DipStick Lite already installed: *Menu → Settings → Firmware*, pressed twice.
+
+Entered this way, some firmware shows a line of text such as "DFU: Device
+Firmware Update Mode" where the screen would otherwise stay dark. That is
+update mode too. If neither the jog nor a menu gets you there, please open an
+issue before opening the case: early boards also have a BOOT0 pad for this,
+and it is worth checking the right one for your board first.
 
 ---
 
