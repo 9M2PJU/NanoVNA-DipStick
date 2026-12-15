@@ -13,7 +13,8 @@ build made before anyone installs it:
   - the .dfu holds exactly those two parts, and its sums are right;
   - the .hex has nothing in the stock slot either, and holds the same bytes;
   - part B starts and ends with its marks, both with one build number, and
-    part A carries that number too (it is what part A compares at start-up).
+    part A carries that number too, as the word its start-up check reads
+    (dt_parta_build, found in the map file).
 
 It exits with an error if any of these fails.
 """
@@ -60,6 +61,17 @@ def hex_segments(path):
     return sorted((a, bytes(d)) for a, d in segs)
 
 
+def symbol(map_path, name):
+    """Address of a symbol in the linker's map file, or None."""
+    import re
+    try:
+        text = open(map_path).read()
+    except OSError:
+        return None
+    m = re.search(r'^\s+0x([0-9a-fA-F]+)\s+%s\s*$' % re.escape(name), text, re.M)
+    return int(m.group(1), 16) if m else None
+
+
 def image(segs, base, size):
     """The bytes from base to base+size as a flasher leaves them: gaps stay erased (0xFF)."""
     out = bytearray(b'\xff' * size)
@@ -87,7 +99,15 @@ def main(argv):
         check(head[0] == MAGIC, 'part B does not start with its mark')
         check(tail[0] == MAGIC ^ 0xFFFFFFFF, 'part B does not end with its mark')
         check(head[1] == tail[1], 'the two marks of part B carry different build numbers')
-        check(struct.pack('<I', head[1]) in a, 'part A does not carry the build number of part B (0x%08X)' % head[1])
+        # Part A holds the number as a word of its own (dt_parta_build in ui.c), which its start-up
+        # check reads. Found by name in the map file: looking for the four bytes anywhere in part A
+        # failed on a build where the compiler had worked the number out instead of storing it.
+        at = symbol(name + '.map', 'dt_parta_build')
+        if at is None or not A_BASE <= at <= A_BASE + len(a) - 4:
+            check(False, 'part A has no build number of its own (dt_parta_build is not in %s.map)' % name)
+        else:
+            mine = struct.unpack('<I', a[at - A_BASE:at - A_BASE + 4])[0]
+            check(mine == head[1], 'part A carries build number 0x%08X, part B 0x%08X' % (mine, head[1]))
     else:
         check(False, 'part B is too short to hold its marks')
 
