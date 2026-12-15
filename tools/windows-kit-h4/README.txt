@@ -10,8 +10,20 @@ DipStick is free software with no warranty. You install it at your own risk.
 1. Unzip this whole folder somewhere, for example on your Desktop.
    (Don't run it from inside the zip.)
 2. Double-click install.bat and follow the screen.
-   It backs up your H4 and installs DipStick.
+   It backs up your H4, installs DipStick, and then reads the H4 back to
+   check what was written.
 3. To go back to what was on your H4 before, double-click restore.bat.
+
+From DipStick 2.0 the file for the H4 is a .dfu, not a .bin. The firmware is
+in two parts, and between them is the place where the stock firmware keeps
+its factory calibration. A .dfu lets the installer write the two parts and
+leave that place alone. Don't flash a 2.0 file any other way than with this
+kit or the steps in the README.
+
+Coming from the stock firmware for the first time: the factory calibration
+is kept and DipStick imports it. Calibrations you saved yourself in the
+stock firmware's SAVE 1 and SAVE 2 are not carried over. They are still in
+the backup this kit makes.
 
 Windows may warn that the file is from the internet. Choose "More info", then
 "Run anyway". The scripts are plain text: open them in Notepad to see exactly
@@ -48,7 +60,7 @@ with your hardware version and what the window said.
 What is in this folder
 ----------------------
 install.bat, restore.bat   The installer and the way back (plain text scripts).
-NanoVNA-H4_*.bin           DipStick for the H4.
+NanoVNA-H4_*.dfu           DipStick for the H4.
 dfu-util.exe, libusb-1.0.dll
                            dfu-util 0.11, the program that talks to the H4's
                            update mode. Not part of DipStick: see below.
