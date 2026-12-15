@@ -35,7 +35,7 @@ jobs:
           ram=$(( heap - 0x20000000 ))
           bin=$(stat -c %s build/H4.bin)
           echo "### Size" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Firmware: $bin bytes (limit 186368, before the calibration area)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Firmware: $bin bytes (limit 145408: stock calibration slot 0; the linker checks it)" >> "$GITHUB_STEP_SUMMARY"
           echo "- Fixed RAM: $ram bytes (limit 32768, guaranteed on 128 KB-reporting H4s)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run the simulator tests
@@ -101,6 +101,9 @@ jobs:
           gcc -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DNANOVNA_F303 -Istub -I../.. -I../../vna_modules -o storage_test_h4 storage_test.c -lm
           ./storage_test
           ./storage_test_h4
+          gcc -O1 -w -DNANOVNA_F303 -Istub -I../.. -I../../vna_modules -ffunction-sections -fdata-sections -Wl,--gc-sections \
+              -o import_test import_test.c -lm
+          ./import_test
 
       - name: Host unit tests (DSP, printf, analyzer) and ARG_F check
         run: tools/host_tests.sh
