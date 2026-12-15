@@ -229,6 +229,13 @@ report its bugs, there, not here.
 Hardware: **NanoVNA-H4** (STM32F303, 4" screen). For the 2.8" NanoVNA-H, see
 *DipStick Lite* above.
 
+> **DipStick 2.0 test builds install differently.** From 2.0 the H4 file is a
+> `.dfu` or a `.hex`, not a `.bin`, because the firmware is in two parts with
+> the stock firmware's factory calibration between them. The steps below are
+> for DT-1.x. For a 2.0 test build, follow the steps in that test release's
+> notes, and do not flash a `.bin` made from this source: it holds only the
+> first part.
+
 Flashing can't damage an H4: the update (DFU) mode is built into the chip and
 can't be erased, so a flash that goes wrong is always recoverable (see
 *If it won't start* below). DipStick is a test release and, like any

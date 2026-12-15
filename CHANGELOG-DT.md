@@ -1,5 +1,25 @@
 # Dude Tested firmware changelog
 
+## DT-2.0 (4" NanoVNA-H4, in testing)
+- **The firmware is in two parts, to make room.** DT-1.17 had 20 bytes to
+  spare below the place where the stock firmware keeps its factory
+  calibration. The file now goes around it: part A as before, the factory
+  calibration left alone, and part B above it with DipStick's three largest
+  fonts. That frees about 19 KB for fixes and features. The layout is
+  KJ5HST's, from issue #147, first tried on his H4.
+- **The H4 file is a `.dfu` or a `.hex`, not a `.bin`.** A `.bin` of both parts
+  would carry zeros across the factory calibration and erase it. With
+  dfu-util: `dfu-util -a 0 -D NanoVNA-H4_DT-2.0.dfu`, then switch off and on.
+- **DipStick checks that both parts belong together.** If the second part is
+  missing, cut short or from another build, the H4 says so on its screen and
+  goes to update mode. Nothing is drawn from it.
+- The calibration slots, saved results and settings are where they were, so an
+  update from DT-1.x keeps them.
+- Known: a first install over the stock firmware loses what was saved in stock
+  slots 1 and 2. The factory calibration in slot 0 is kept and imported, and
+  the backup from the install steps holds all of them.
+- The screens are unchanged.
+
 ## DT-1.17 (4" NanoVNA-H4)
 Fixes only, no new features. Most of them came from KJ5HST's review of the H4
 build (issues #120 to #130).

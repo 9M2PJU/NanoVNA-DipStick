@@ -1611,6 +1611,9 @@ void handle_touch_interrupt(void);
 void ui_touch_cal_exec(void);
 void ui_touch_draw_test(void);
 void ui_enter_dfu(void);
+#ifdef __DT_PART_B__
+void dt_partb_check(void);        // H4: stops in update mode unless the second part of the firmware is this build's (ui.c)
+#endif
 
 void ui_message_box(const char *header, const char *text, uint32_t delay);
 
