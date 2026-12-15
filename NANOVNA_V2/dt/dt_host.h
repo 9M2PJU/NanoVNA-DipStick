@@ -112,13 +112,13 @@ extern struct dt_current_props { uint8_t _reserved; } dt_cp;
 // Current sweep, and the range/points of the calibration in use (read-only)
 freq_t dt_sweep_start(void);
 freq_t dt_sweep_stop(void);
-freq_t dt_cal_start(void);
-freq_t dt_cal_stop(void);
+freq_t dt_host_cal_lo(void);
+freq_t dt_host_cal_hi(void);
 int    dt_cal_points(void);
 #define frequency0       dt_sweep_start()
 #define frequency1       dt_sweep_stop()
-#define cal_frequency0   dt_cal_start()
-#define cal_frequency1   dt_cal_stop()
+#define cal_frequency0   dt_host_cal_lo()
+#define cal_frequency1   dt_host_cal_hi()
 #define cal_sweep_points dt_cal_points()
 
 const properties_t *get_properties(int id);   // NULL if the slot is empty or bad

@@ -28,6 +28,7 @@ enum { EVT_SINGLE_CLICK_V2 = 0x01, EVT_DOWN_LONG_V2 = 0x04, EVT_UP_V2 = 0x10, EV
 // main2.cpp (DT_V2)
 void dt_host_collect_blocking(int type);
 void dt_host_sweep_blocking(void);
+void dt_host_sweep_changed(void);
 extern volatile uint32_t systemTimeCounter;
 
 // Same layout as properties_t in dt_host.h (the C view of a slot header)
@@ -80,9 +81,10 @@ uint32_t dt_sweep_stop(void)  { return (uint32_t) current_props.stopFreqHz(); }
 uint32_t getFrequency(int i)   { return (uint32_t) UIActions::frequencyAt(i); }
 uint32_t getFrequencyStep(void) { return (uint32_t) current_props.stepFreqHz(); }
 uint32_t get_sweep_frequency(int type) { return (uint32_t) UIActions::get_sweep_frequency(type); }
-void set_sweep_points(int points) { UIActions::set_sweep_points(points); }
+void set_sweep_points(int points) { UIActions::set_sweep_points(points); dt_host_sweep_changed(); }
 void set_sweep_frequency(int type, uint32_t f) {
 	UIActions::set_sweep_frequency((SweepParameter) type, (freqHz_t) f);
+	dt_host_sweep_changed();
 }
 void dt_sweep_now(uint32_t lo, uint32_t hi, uint16_t points) {
 	set_sweep_points(points);
@@ -100,8 +102,8 @@ static int cal_pts;
 static void cal_range_from(const properties_t *p) {
 	cal_lo = (uint32_t) p->startFreqHz(); cal_hi = (uint32_t) p->stopFreqHz(); cal_pts = p->_sweep_points;
 }
-uint32_t dt_cal_start(void) { return cal_lo; }
-uint32_t dt_cal_stop(void)  { return cal_hi; }
+uint32_t dt_host_cal_lo(void) { return cal_lo; }
+uint32_t dt_host_cal_hi(void) { return cal_hi; }
 int dt_cal_points(void)     { return cal_pts; }
 } // extern "C"
 void dt_host_init(void) {                                   // after the V2 has recalled slot 0
@@ -139,6 +141,7 @@ const void *get_properties(int id) {
 }
 int load_properties(int id) {
 	int r = UIActions::caldata_recall(id);
+	dt_host_sweep_changed();                     // a slot brings its own sweep range
 	if (r == 0) cal_range_from(&current_props);
 	return r;
 }
