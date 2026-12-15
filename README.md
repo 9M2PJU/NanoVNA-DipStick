@@ -183,6 +183,9 @@ report its bugs, there, not here.
   ITU region (Settings → ITU region).
 - **Band presets**: 160m to 23cm, LoRa 433/868/915, Airband, MURS, Marine,
   GMRS/FRS and CB. Each shows which saved calibration covers it.
+- **Custom range** (from DT-2.0, in testing): the last row of BANDS. Type a
+  start and an end frequency and it works like a band of your own, for
+  anything the lists do not have. The sweep is exactly what you typed.
 - **Band ▲ / ▼**: the arrow keys either side of BAND in Antenna Check step to
   the next band (30m → 20m, 10m → 6m), no menus.
 - **Charts**: SWR, Smith (with the 2:1 circle) and R + jX across the band, with

@@ -80,12 +80,24 @@ typedef struct { freq_t lo, hi; const char *name; } dt_band_t;
 #define DT_BAND_VU_FIRST   10
 #define DT_BAND_LORA_FIRST 16
 #define DT_BAND_SVC_FIRST  19
+#ifndef DT_V2
+#define DT_CUSTOM_RANGE         // as nanovna.h: the H4 has the custom range, the ports do not yet
+#endif
+#ifdef DT_CUSTOM_RANGE
+#define DT_BAND_CUSTOM    DT_BAND_COUNT
+#define DT_BANDS_ALL      (DT_BAND_COUNT + 1)
+#else
+#define DT_BANDS_ALL      DT_BAND_COUNT
+#endif
 enum {
   DT_MODE_BAND = 0, DT_MODE_CW, DT_MODE_DIGI, DT_MODE_SSB, DT_MODE_AM, DT_MODE_FM, DT_MODE_COUNT
 };
 enum { DT_ITU_R1 = 1, DT_ITU_R2 = 2, DT_ITU_R3 = 3 };
 typedef struct { uint8_t flags, stamp; float swr, r, x; freq_t f_dip, bw_lo, bw_hi; } dt_result_t;
-extern const dt_band_t dt_bands[DT_BAND_COUNT];
+extern const dt_band_t dt_bands[DT_BANDS_ALL];
+#ifdef DT_CUSTOM_RANGE
+extern freq_t dt_custom_lo, dt_custom_hi;
+#endif
 extern int8_t dt_mode;
 extern int8_t dt_itu;
 freq_t dt_band_lo(int b);
@@ -349,7 +361,7 @@ static void sim_flash_write(const void *buf) { memcpy(fake_flash, buf, DT_RESULT
 // Test driver
 //------------------------------------------------------------------------------
 static int fails, shot_n;
-static const char *view_name[] = {"MENU", "CHECK", "MULTI", "GROUPS", "BANDS", "CAL_SETUP", "CAL_STEP", "CAL_DONE", "SETTINGS", "ABOUT", "SAVED", "TUNE", "KEYPAD", "CHART", "CABLE", "HELP", "CABLE_TBL", "COAXT", "ADV"};
+static const char *view_name[] = {"MENU", "CHECK", "MULTI", "GROUPS", "BANDS", "CAL_SETUP", "CAL_STEP", "CAL_DONE", "SETTINGS", "ABOUT", "SAVED", "TUNE", "KEYPAD", "CHART", "CABLE", "HELP", "CABLE_TBL", "COAXT", "ADV", "CUSTOM"};
 
 // Every soft-key label must be drawable in the key font (dt_screens.c soft_keys: dt_font_bodyb).
 // The fonts are subsets (tools/dtfont.py), and a character outside the subset has an empty glyph,
@@ -696,6 +708,19 @@ static int dt_sim_fv2(void) {
 
   printf("\n%s: %d failure(s)\n", fails ? "FAILED" : "ALL PASSED", fails);
   return fails != 0;
+}
+#endif
+
+#ifdef DT_CUSTOM_RANGE
+// BANDS > Custom range, then its start and its end typed in MHz. Ends on the Custom range screen.
+static void custom_type(const char *lo_mhz, const char *hi_mhz) {
+  dt_go(V_GROUPS, 0); row(DT_GROUPS, list_row_h());              // the Custom range row, under the four groups
+  if (lo_mhz) { row(0, list_row_h()); strcpy(U.kp, lo_mhz); keyl("MHz"); }
+  if (hi_mhz) { row(1, list_row_h()); strcpy(U.kp, hi_mhz); keyl("MHz"); }
+}
+static void custom_reboot(void) {                                 // power off and on: RAM gone, flash and config kept
+  memset(&U, 0, sizeof U); dt_band = -1; dt_custom_lo = dt_custom_hi = 0; frequency0 = 50000; frequency1 = 900000000;
+  dt_ui_start(); loop_once();
 }
 #endif
 
@@ -1952,6 +1977,227 @@ int main(int argc, char **argv) {
     #undef BAND_ONLY
     #undef OWN_SLOTS
     memcpy(slots, keep, sizeof keep); memcpy(slot_used, used, sizeof used); attached = PART_ANTENNA; }
+
+#ifdef DT_CUSTOM_RANGE
+  printf("21. Custom range: a band the user types (DT-2.0)\n");
+  { properties_t keep[SAVEAREA_MAX]; bool used[SAVEAREA_MAX]; uint16_t page[DT_RESULTS_SIZE / 2]; char b[200];
+    uint8_t cfg_band = DT_CFG_BAND; int8_t itu = dt_itu;
+    memcpy(keep, slots, sizeof keep); memcpy(used, slot_used, sizeof used); memcpy(page, fake_flash, sizeof page);
+    // A unit with HF ALL and VHF/UHF calibrated here, nothing else, and no custom range yet
+    for (int i = 0; i < SAVEAREA_MAX; i++) slot_used[i] = false;
+    for (int i = 0; i < 2; i++) { dt_band = -1; dt_go(V_CAL_SETUP, i); dt_select();
+      attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push(); }
+    attached = PART_ANTENNA;
+    expect("HF ALL and VHF/UHF are calibrated", slot_used[0] && slot_used[1] && slots[0]._cal_frequency1 == 31000000 && slots[1]._cal_frequency0 == 45000000);
+    memset(fake_flash, 0xA5, sizeof fake_flash);                  // leftovers in the page, as on a unit new to saved results
+    custom_reboot();
+    expect("leftovers in the page are no custom range", !dt_custom_lo && !dt_custom_hi && dt_saved_count() == 0);
+
+    // The row in the band list
+    dt_go(V_GROUPS, 0); dt_build_model();
+    expect("BANDS lists the four groups and Custom range", M.n_items == DT_GROUPS + 1 && !strcmp(M.items[DT_GROUPS].label, "Custom range") && dt_list_len() == DT_GROUPS + 1);
+    expect("...which says it is not set yet", M.items[DT_GROUPS].value && !strcmp(M.items[DT_GROUPS].value, "type your own"));
+    dt_render(); expect("the list and its note fit", !dt_gfx_overflow());
+    shot("groups_custom_unset");
+    for (int i = 0; i < DT_GROUPS; i++) jog(1);
+    expect("the jog reaches it", U.view == V_GROUPS && U.sel == DT_GROUPS);
+    push(); expect_view(V_CUSTOM, 0);
+    dt_build_model();
+    expect("Custom range: Start, End, Use this range", M.n_items == 3 && !strcmp(M.title, "CUSTOM RANGE") && !strcmp(M.items[0].label, "Start") && !strcmp(M.items[1].label, "End") && !strcmp(M.items[2].label, "Use this range"));
+    expect("nothing typed yet", !strcmp(M.items[0].value, "not set") && !strcmp(M.items[1].value, "not set") && M.note && strstr(M.note, "Type where the sweep starts"));
+    expect("it has a help page", M.help);
+    shot("custom_unset");
+
+    // Use with nothing typed, the keypad, and what it refuses
+    jog(1); jog(1); push(); dt_build_model();
+    expect("Use this range with nothing typed: says what is missing, stays", U.view == V_CUSTOM && U.cu_err == 1 && !strcmp(M.note, "Type a start and an end first.") && M.items[2].value_warn);
+    row(0, list_row_h()); expect_view(V_KEYPAD, 0); dt_build_model();
+    expect("the number pad says START, with kHz and MHz", U.kp_target == 2 && !strcmp(M.title, "ENTER START") && !strcmp(M.keys[1], "kHz") && !strcmp(M.keys[2], "MHz") && !M.keys[3]);
+    shot("custom_keypad_start");
+    strcpy(U.kp, "5"); keyl("kHz"); dt_build_model();
+    expect("5 kHz refused with a reason", U.view == V_KEYPAD && M.kp_err && !strcmp(M.kp_err, "Too low: 10 kHz or more") && !U.cu_lo);
+    strcpy(U.kp, "9000"); keyl("MHz"); expect("9 GHz refused", U.view == V_KEYPAD && U.kp_err && !U.cu_lo);
+    U.kp[0] = 0; keyl("MHz"); expect("nothing typed: back, nothing changed", U.view == V_CUSTOM && U.sel == 0 && !U.cu_lo);
+    row(0, list_row_h()); keyl("BACK"); expect("BACK from the pad: back on Start", U.view == V_CUSTOM && U.sel == 0 && !U.cu_lo);
+    row(0, list_row_h()); long_push(); expect("...and so does a long press", U.view == V_CUSTOM && U.sel == 0);
+    row(0, list_row_h()); strcpy(U.kp, "14.5"); keyl("MHz");
+    expect("Start typed: 14.5 MHz, and the highlight moves on to End", U.view == V_CUSTOM && U.cu_lo == 14500000 && U.sel == 1 && !U.cu_err);
+    push(); dt_build_model(); expect("a push on End opens its pad", U.view == V_KEYPAD && U.kp_target == 3 && !strcmp(M.title, "ENTER END"));
+    strcpy(U.kp, "13500"); keyl("kHz");
+    expect("End typed in kHz: 13.5 MHz, the highlight moves on to Use this range", U.view == V_CUSTOM && U.cu_hi == 13500000 && U.sel == 2);
+    push(); dt_build_model();
+    expect("the end below the start: refused, and it says why", U.view == V_CUSTOM && U.cu_err == 2 && !strcmp(M.note, "The end has to be above the start.") && !dt_custom_hi);
+    shot("custom_end_below_start");
+    custom_type("13.5", "13.505"); push(); dt_build_model();
+    expect("5 kHz wide: refused as too narrow", U.view == V_CUSTOM && U.cu_err == 3 && strstr(M.note, "10 kHz or more") && !dt_custom_hi);
+    row(1, list_row_h()); strcpy(U.kp, "14.5"); keyl("MHz"); dt_build_model();
+    expect("typing a new end clears the message", U.view == V_CUSTOM && !U.cu_err && !strcmp(M.items[0].value, "13.500 MHz") && !strcmp(M.items[1].value, "14.500 MHz"));
+    expect("nothing is kept until it is used", !dt_custom_lo && !dt_custom_hi);
+    shot("custom_typed");
+
+    // Use it: Antenna Check on exactly that range
+    { int w0 = flash_writes, c0 = config_saves;
+      push();
+      expect("Use this range: Antenna Check", U.view == V_CHECK && dt_band == DT_BAND_CUSTOM);
+      expect("swept exactly as typed, no half band added", frequency0 == 13500000 && frequency1 == 14500000);
+      expect("kept with one flash write", dt_custom_lo == 13500000 && dt_custom_hi == 14500000 && flash_writes == w0 + 1);
+      expect("the power-on band is the custom range (stored as 31, never as a list index)", DT_BAND_NUM == 31 && config_saves == c0 + 1); }
+    loop_once(); dt_build_model();
+    expect("the HF ALL calibration covers it", dt_cal_ok() && M.cal == 1 && !M.uncal);
+    expect("it is named Custom, edges at both ends of the sweep", M.band && !strcmp(M.band, "Custom") && M.band_lo == 13500000 && M.band_hi == 14500000 && M.f0 == 13500000 && M.f1 == 14500000);
+    snprintf(b, sizeof b, "the antenna's dip is found in it (%.3f MHz, SWR %.2f)", U.res.f_dip / 1e6, U.res.swr);
+    expect(b, U.have && (U.res.flags & DTM_VALID) && U.res.f_dip > 13950000 && U.res.f_dip < 14150000 && U.res.swr < 1.5f);
+    expect("TARGET starts in the middle, MODE says BAND", M.target == 14000000 && M.mode && !strcmp(M.mode, "BAND"));
+    expect("the screen fits", !dt_gfx_overflow());
+    shot("custom_check");
+    push(); dt_build_model(); expect("the jog push (MODE) finds no band plan and leaves the target in the middle", dt_mode == DT_MODE_BAND && M.target == 14000000);
+    tap(160, DT_CHECK_TARGET_Y + 10); strcpy(U.kp, "14.2"); keyl("MHz"); dt_build_model();
+    expect("a typed TARGET inside the range is taken", U.view == V_CHECK && M.target == 14200000);
+    tap(160, DT_CHECK_TARGET_Y + 10); strcpy(U.kp, "15"); keyl("MHz");
+    expect("...and one outside it refused", U.view == V_KEYPAD && U.kp_err); keyl("BACK");
+
+    // It shows where a band does
+    keyl("MENU"); dt_build_model();
+    expect("the main menu names it", U.view == V_MENU && M.items[M_CHECK].value && !strcmp(M.items[M_CHECK].value, "Custom") && !strcmp(M.items[M_SWR].value, "Custom"));
+    dt_go(V_MENU, M_SWR); push(); loop_once(); dt_build_model();
+    expect("SWR Chart draws the same range", U.view == V_CHART && M.f0 == 13500000 && M.f1 == 14500000 && M.band && !strcmp(M.band, "Custom") && M.chart_n && !dt_gfx_overflow());
+    shot("custom_chart");
+    keyl("MENU"); dt_go(V_MENU, M_TUNE); push(); loop_once();
+    expect("Tune Mode starts on the dip in it", U.view == V_TUNE && U.tune_f > 13950000 && U.tune_f < 14150000 && U.tune_cal >= 0);
+    keyl("MENU"); expect("leaving Tune Mode sweeps the custom range again", dt_band == DT_BAND_CUSTOM && frequency0 == 13500000 && frequency1 == 14500000 && sweep_points == SWEEP_POINTS_MAX);
+    dt_go(V_GROUPS, 0); dt_build_model();
+    dt_render();
+    expect("BANDS shows what was typed", M.items[DT_GROUPS].value && !strcmp(M.items[DT_GROUPS].value, "13.500\x83" "14.500 MHz") && !dt_gfx_overflow());
+    shot("groups_custom_set");
+    row(DT_GROUPS, list_row_h());
+    expect("opening it again: the range is filled in and the highlight is on Use this range", U.view == V_CUSTOM && U.sel == 2 && U.cu_lo == 13500000 && U.cu_hi == 14500000);
+    { int w0 = flash_writes; push(); expect("used unchanged: no flash write", U.view == V_CHECK && dt_band == DT_BAND_CUSTOM && flash_writes == w0); }
+    dt_go(V_GROUPS, 0); row(DT_GROUPS, list_row_h()); keyl("BACK"); expect("BACK from Custom range: the band list, on its row", U.view == V_GROUPS && U.sel == DT_GROUPS);
+    row(DT_GROUPS, list_row_h()); long_push(); expect("...and a long press too", U.view == V_GROUPS && U.sel == DT_GROUPS);
+    row(DT_GROUPS, list_row_h()); row(0, list_row_h()); strcpy(U.kp, "10"); keyl("MHz"); keyl("BACK"); keyl("BACK"); long_push();
+    expect("a range typed but not used changes nothing", dt_custom_lo == 13500000 && dt_custom_hi == 14500000);
+    dt_open_band(DT_BAND_CUSTOM); loop_once();
+
+    // The arrows
+    keyl(DT_KEY_UP); expect("the up arrow goes to the amateur band above its start (20m)", U.view == V_CHECK && dt_band == 5);
+    dt_open_band(DT_BAND_CUSTOM); loop_once();
+    keyl(DT_KEY_DOWN); expect("the down arrow to the one below (30m)", dt_band == 4);
+    expect("the custom range itself is untouched", dt_custom_lo == 13500000 && dt_custom_hi == 14500000);
+    expect("a preset still stores its own number", (sim_now += 6000, loop_once(), DT_BAND_NUM == 5));
+
+    // Power off and on
+    dt_open_band(DT_BAND_CUSTOM); loop_once();
+    custom_reboot(); dt_build_model();
+    expect("after a power cycle it starts in Antenna Check on the custom range", U.view == V_CHECK && dt_band == DT_BAND_CUSTOM && dt_custom_lo == 13500000 && dt_custom_hi == 14500000 && frequency0 == 13500000 && frequency1 == 14500000);
+    shot("custom_poweron");
+
+    // Saved results
+    { int n0 = dt_saved_count();
+      keyl("SAVE"); dt_build_model();
+      expect("SAVE keeps a result of it", U.view == V_SAVED && dt_saved_count() == n0 + 1 && DT_SAVED_AREA[n0].band == 0xFE && DT_SAVED_AREA[n0].f0 == 13500000 && DT_SAVED_AREA[n0].f1 == 14500000);
+      expect("...listed as Custom", strstr(M.items[n0].label, "Custom") != NULL && !dt_gfx_overflow());
+      shot("custom_saved");
+      custom_reboot();
+      expect("the range rides along when the page is rewritten", dt_custom_lo == 13500000 && dt_custom_hi == 14500000 && dt_saved_count() == n0 + 1);
+      dt_go(V_SAVED, n0); keyl("COMPARE"); loop_once(); dt_build_model();
+      expect("COMPARE lays it under a live sweep of the same range", U.view == V_CHECK && dt_band == DT_BAND_CUSTOM && U.cmp_seq && M.ref_curve && M.ref_f0 == 13500000);
+      shot("custom_compare");
+      // another range typed since: COMPARE brings the saved one's range back
+      keyl("CLEAR"); custom_type("7", "7.3"); push(); loop_once();
+      expect("a new range replaces the old one", dt_band == DT_BAND_CUSTOM && frequency0 == 7000000 && frequency1 == 7300000 && dt_custom_lo == 7000000);
+      U.cmp_seq = DT_SAVED_AREA[n0].seq; dt_build_model();
+      expect("a result from another range is not drawn under this one", !M.ref_curve && !U.cmp_seq);
+      dt_go(V_SAVED, n0); keyl("COMPARE"); loop_once(); dt_build_model();
+      expect("COMPARE puts the custom range back to the saved result's", U.view == V_CHECK && dt_custom_lo == 13500000 && dt_custom_hi == 14500000 && frequency0 == 13500000 && M.ref_curve);
+      keyl("CLEAR");
+      // ten more results: the page is full, the oldest go, the range stays
+      dt_select_band(5); loop_once();
+      for (int i = 0; i < DT_SAVED_MAX; i++) { dt_go(V_CHECK, 0); loop_once(); dt_saved_add(); }
+      custom_reboot();
+      expect("a full page of results still carries the range", dt_saved_count() == DT_SAVED_MAX && dt_custom_lo == 13500000 && dt_custom_hi == 14500000);
+      dt_saved_delete(0); custom_reboot();
+      expect("...and deleting one keeps it", dt_saved_count() == DT_SAVED_MAX - 1 && dt_custom_lo == 13500000); }
+
+    // A range no calibration covers: Calibrate, with This band only for exactly that range
+    custom_type("40", "41"); push(); dt_build_model();
+    expect("40 to 41 MHz sits between HF and VHF/UHF: Calibrate opens on This band only", U.view == V_CAL_SETUP && U.sel == DT_CAL_PRESETS && dt_band == DT_BAND_CUSTOM);
+    expect("...which names it Custom", M.n_items == DT_CAL_PRESETS + 1 && !strcmp(M.items[DT_CAL_PRESETS].value, "Custom"));
+    shot("custom_cal_setup");
+    push(); expect("START begins the steps", U.view == V_CAL_STEP && !strcmp(dt_cal_name, "Custom"));
+    expect("calibrating exactly the typed range", frequency0 == 40000000 && frequency1 == 41000000);
+    attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push(); attached = PART_ANTENNA;
+    dt_build_model();
+    { int sl = dt_band_cal_slot(DT_BAND_CUSTOM);
+      snprintf(b, sizeof b, "saved in a band slot (slot %d), HF ALL and VHF/UHF kept", sl);
+      expect(b, U.view == V_CAL_DONE && sl >= DT_CAL_PRESETS && slots[sl]._cal_frequency0 == 40000000 && slots[sl]._cal_frequency1 == 41000000 &&
+                slots[0]._cal_frequency1 == 31000000 && slots[1]._cal_frequency0 == 45000000); }
+    expect("the done screen lists Custom as ready", M.cal_band_n == 1 && !strcmp(M.cal_band_list[0], "Custom") && M.cal_bands && !strcmp(M.cal_bands, "Custom") && !dt_gfx_overflow());
+    shot("custom_cal_done");
+    keyl("ANTENNA CHECK"); loop_once(); dt_build_model();
+    expect("Antenna Check on it, calibrated", U.view == V_CHECK && dt_band == DT_BAND_CUSTOM && frequency0 == 40000000 && frequency1 == 41000000 && dt_cal_ok() && M.cal == 1);
+    custom_reboot();
+    expect("it comes back after a power cycle with its calibration", U.view == V_CHECK && dt_band == DT_BAND_CUSTOM && frequency0 == 40000000 && dt_cal_ok());
+    // HF ALL again: the done screen adds nothing for a range outside it
+    dt_band = -1; dt_go(V_CAL_SETUP, 0); dt_select(); attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push(); attached = PART_ANTENNA;
+    dt_build_model(); expect("HF ALL's done screen does not list a range outside it", U.view == V_CAL_DONE && M.cal_band_n == 11 && strcmp(M.cal_band_list[M.cal_band_n - 1], "Custom"));
+    custom_type("3.5", "4"); push(); dt_band = -1; dt_go(V_CAL_SETUP, 0); dt_select(); attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push(); attached = PART_ANTENNA;
+    dt_build_model(); expect("...and lists one inside it, after the bands", M.cal_band_n == 12 && !strcmp(M.cal_band_list[11], "Custom") && !strcmp(M.cal_bands, "160m \x83 CB") && !dt_gfx_overflow());
+
+    // Ranges the wide calibrations cover need nothing new
+    custom_type("149", "149.2"); push(); loop_once();
+    expect("149.0 to 149.2 MHz: straight to Antenna Check on the VHF/UHF calibration", U.view == V_CHECK && dt_band == DT_BAND_CUSTOM && frequency0 == 149000000 && frequency1 == 149200000 && dt_cal_ok() && dt_band_cal_slot(DT_BAND_CUSTOM) == 1);
+    dt_go(V_GROUPS, 0); dt_build_model();
+    expect("its row reads to the kHz above 100 MHz", !strcmp(M.items[DT_GROUPS].value, "149.000\x83" "149.200 MHz") && !dt_gfx_overflow());
+    custom_type("446.00625", "446.2"); dt_build_model();
+    expect("446.00625 MHz shows as 446.006 MHz", !strcmp(M.items[0].value, "446.006 MHz") && U.cu_lo == 446006250);
+    push(); loop_once(); expect("and is swept from exactly what was typed", U.view == V_CHECK && frequency0 == 446006250 && frequency1 == 446200000 && dt_cal_ok());
+    custom_type("30", "50"); push();
+    expect("30 to 50 MHz crosses the gap between the calibrations: Calibrate, This band only", U.view == V_CAL_SETUP && U.sel == DT_CAL_PRESETS);
+    keyl("MENU");
+
+    // This band only for another band asks before it takes the slot the custom range uses
+    custom_type("40", "41"); push(); loop_once();
+    expect("40 to 41 MHz still has its own calibration", U.view == V_CHECK && dt_cal_ok());
+    { int sl = dt_band_cal_slot(DT_BAND_CUSTOM);
+      // every other band slot holds a band calibration made here, so the next This band only has to replace one
+      for (int i = DT_CAL_PRESETS; i < SAVEAREA_MAX; i++) if (i != sl) { slots[i] = slots[sl]; slots[i]._cal_frequency0 = 100000000 + i; slots[i]._cal_frequency1 = 100100000 + i; slot_used[i] = true; }
+      int band = -1;                                              // a preset whose This band only would take that slot
+      for (int k = DT_BAND_SVC_FIRST; k < DT_BAND_COUNT && band < 0; k++) {
+        freq_t lo_, hi_; dt_band = (int8_t)k; dt_view_range(k, &lo_, &hi_);
+        if (dt_band_only_slot(lo_, hi_) == sl) band = k;
+      }
+      snprintf(b, sizeof b, "a preset whose This band only would take the custom range's slot %d (%s)", sl, band >= 0 ? dt_bands[band].name : "none found");
+      expect(b, band >= 0);
+      if (band >= 0) {
+        dt_select_band(band); dt_band = (int8_t)band; dt_go(V_CAL_SETUP, DT_CAL_PRESETS); dt_select(); dt_build_model();
+        expect("it asks first, naming Custom", U.view == V_CAL_SETUP && U.cal_armed && M.note && !strcmp(M.note, "Replaces what Custom uses. START again."));
+        dt_render(); shot("custom_replace_asks");
+      }
+      keyl("MENU"); }
+
+    // The kept record: a damaged one is no range, and a preset's number is never taken for it
+    custom_type("13.5", "14.5"); push(); loop_once();
+    fake_flash[DT_RESULTS_SIZE / 2 - 1] ^= 1; custom_reboot();
+    expect("a record that does not add up is ignored: no custom range, no power-on band", !dt_custom_hi && dt_band == -1 && U.view == V_MENU);
+    dt_go(V_GROUPS, 0); dt_build_model(); expect("...and BANDS offers to type one", !strcmp(M.items[DT_GROUPS].value, "type your own"));
+    DT_SET_BAND(25); custom_type("13.5", "14.5"); push(); DT_SET_BAND(25); custom_reboot();
+    expect("a stored band number past the presets is not taken for the custom range", dt_band == -1 && dt_custom_lo == 13500000);
+    dt_itu_apply(DT_ITU_R1); dt_open_band(DT_BAND_CUSTOM); loop_once();
+    expect("the ITU region does not move it", frequency0 == 13500000 && frequency1 == 14500000);
+    dt_itu_apply(itu);
+
+    // Long-press back and help
+    dt_go(V_CUSTOM, 0); long_push(); expect("long press backs out of Custom range", U.view == V_GROUPS);
+    dt_go(V_CUSTOM, 0); tap(60, 8); expect_view(V_HELP, 0);
+    dt_render(); shot("help_custom");                             // (here, not in help_pages(): the screenshots before this keep their numbers)
+    expect("help page for CUSTOM: all of it shows", !dt_gfx_overflow() && !dt_help_clipped);
+    keyl("BACK"); expect("help and back", U.view == V_CUSTOM);
+
+    memcpy(slots, keep, sizeof keep); memcpy(slot_used, used, sizeof used); memcpy(fake_flash, page, sizeof page);
+    DT_CFG_BAND = cfg_band; attached = PART_ANTENNA;
+    custom_reboot();
+  }
+#endif
   fails += golden_finish(argc, argv);
   printf("\n%s: %d failure(s)\n", fails ? "FAILED" : "ALL PASSED", fails);
   return fails != 0;

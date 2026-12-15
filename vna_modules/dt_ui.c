@@ -10,6 +10,9 @@
  */
 #ifdef __DT_UI__
 #include "dt_screens.h"
+#ifndef DT_BANDS_ALL
+#define DT_BANDS_ALL DT_BAND_COUNT   // a build without the custom range (the ports define only DT_BAND_COUNT)
+#endif
 
 void lcd_set_rotation(uint8_t r);
 void lcd_set_flip(bool flip);
@@ -44,7 +47,8 @@ void lcd_set_flip(bool flip);
 #define DT_THEME_IDX     ((DT_CFG_THEME & 0x0F) % DT_THEME_COUNT)
 #define DT_COAX_IDX      ((DT_CFG_THEME >> 4) % DT_COAX_COUNT)
 
-enum { V_MENU, V_CHECK, V_MULTI, V_GROUPS, V_BANDS, V_CAL_SETUP, V_CAL_STEP, V_CAL_DONE, V_SETTINGS, V_ABOUT, V_SAVED, V_TUNE, V_KEYPAD, V_CHART, V_CABLE, V_HELP, V_CABLE_TBL, V_COAXT, V_ADV };
+enum { V_MENU, V_CHECK, V_MULTI, V_GROUPS, V_BANDS, V_CAL_SETUP, V_CAL_STEP, V_CAL_DONE, V_SETTINGS, V_ABOUT, V_SAVED, V_TUNE, V_KEYPAD, V_CHART, V_CABLE, V_HELP, V_CABLE_TBL, V_COAXT, V_ADV,
+       V_CUSTOM };   // V_CUSTOM: BANDS > Custom range (only with DT_CUSTOM_RANGE)
 
 // Main menu entries
 // Cable Check coax types: velocity factor (typical; foam and solid versions differ)
@@ -214,8 +218,15 @@ static struct {
   float tune_swr, tune_r, tune_x, tune_best;
   // frequency keypad (Tune Mode, and Antenna Check's TARGET)
   char kp[DT_KP_LEN + 1];
-  uint8_t kp_target;                   // the keypad was opened from Antenna Check, to type the TARGET (issue #68)
+  uint8_t kp_target;                   // the keypad was opened from Antenna Check, to type the TARGET (issue #68);
+                                       // 2 and 3: from Custom range, for its start and its end
   const char *kp_err;
+#ifdef DT_CUSTOM_RANGE
+  // Custom range as it is being typed (BANDS > Custom range). "Use this range" checks it and
+  // makes it the custom range (dt_custom_lo/hi); until then the one in use is untouched.
+  freq_t cu_lo, cu_hi;                 // 0 = not typed yet
+  uint8_t cu_err;                      // why "Use this range" said no (the notes in V_CUSTOM), 0 = it did not
+#endif
 } U;
 static char dt_cal_warn[64];                       // what dt_cal_start() found ("Replaces what " + band + " and others use. START again.")
 
@@ -279,6 +290,9 @@ static const char *dt_slot_name(int slot) {
 
 static void dt_view_range(int b, freq_t *lo, freq_t *hi) {
   freq_t m = (dt_band_hi(b) - dt_band_lo(b)) / 2;
+#ifdef DT_CUSTOM_RANGE
+  if (b == DT_BAND_CUSTOM) m = 0;                  // swept, and calibrated, exactly as typed
+#endif
   *lo = dt_band_lo(b) - m;
   *hi = dt_band_hi(b) + m;
 }
@@ -355,6 +369,37 @@ typedef struct {
 _Static_assert(DT_SAVED_MAX * sizeof(dt_saved_t) <= DT_RESULTS_SIZE, "saved results must fit one page");
 _Static_assert(DT_RESULTS_SIZE <= sizeof spi_buffer, "spi_buffer holds the page image");
 
+#ifdef DT_CUSTOM_RANGE
+// Custom range (DT-2.0). What is stored never holds its dt_bands[] index, which moves when a
+// preset is added: the power-on band is DT_BAND_CFG_CUSTOM and a saved result's band byte is
+// DT_SAVED_BAND_CUSTOM. A DipStick from before the custom range reads the first as "no band".
+// It takes the second for the end of the saved list, so it shows the results before that one.
+#define DT_BAND_CFG_CUSTOM   31
+#define DT_SAVED_BAND_CUSTOM 0xFE
+#define dt_band_cfg(b)       ((b) == DT_BAND_CUSTOM ? DT_BAND_CFG_CUSTOM : (b) + 1)
+#define dt_saved_band(b)     ((b) == DT_BAND_CUSTOM ? DT_SAVED_BAND_CUSTOM : (b))
+#define dt_saved_index(r)    ((r)->band == DT_SAVED_BAND_CUSTOM ? DT_BAND_CUSTOM : (r)->band)
+#define dt_saved_band_ok(r)  ((r)->band < DT_BAND_COUNT || (r)->band == DT_SAVED_BAND_CUSTOM)
+// The range itself is kept at the end of the saved-results page, past the ten records: the
+// config has no spare byte left. dt_saved_image() writes it from dt_custom_lo/hi, so every
+// change to the page carries it along, and dt_custom_load() reads it back at start-up.
+typedef struct { uint16_t magic, check; freq_t lo, hi; } dt_custom_rec_t;
+#define DT_CUSTOM_MAGIC      0xC57Au
+#define DT_CUSTOM_MIN_SPAN   10000                   // 10 kHz
+#define DT_CUSTOM_REC_OFS    (DT_RESULTS_SIZE - sizeof(dt_custom_rec_t))
+_Static_assert(DT_SAVED_MAX * sizeof(dt_saved_t) + sizeof(dt_custom_rec_t) <= DT_RESULTS_SIZE, "the custom range fits after the saved results");
+static uint16_t dt_custom_sum(freq_t lo, freq_t hi) { uint32_t x = lo * 31u + hi; return (uint16_t)(x ^ (x >> 16) ^ 0x5AD7u); }
+// A range DipStick can sweep: inside what the unit reaches, the end above the start, 10 kHz or more
+static bool dt_custom_ok(freq_t lo, freq_t hi) {
+  return lo >= DT_KP_MIN && hi <= FREQUENCY_MAX && hi > lo && hi - lo >= DT_CUSTOM_MIN_SPAN;
+}
+#else
+#define dt_band_cfg(b)       ((b) + 1)
+#define dt_saved_band(b)     (b)
+#define dt_saved_index(r)    ((r)->band)
+#define dt_saved_band_ok(r)  ((r)->band < DT_BAND_COUNT)
+#endif
+
 static uint16_t dt_saved_sum(const dt_saved_t *r) {
   const uint16_t *w = (const uint16_t *)r;
   uint16_t sum = 0x5AD7;
@@ -363,7 +408,7 @@ static uint16_t dt_saved_sum(const dt_saved_t *r) {
 }
 
 static bool dt_saved_ok(const dt_saved_t *r) {
-  return r->magic == DT_SAVED_MAGIC && r->check == dt_saved_sum(r) && r->band < DT_BAND_COUNT &&
+  return r->magic == DT_SAVED_MAGIC && r->check == dt_saved_sum(r) && dt_saved_band_ok(r) &&
          r->curve_n <= DT_CURVE_MAX;
 }
 
@@ -387,8 +432,42 @@ static int dt_saved_image(int skip) {
   memset(img, 0xFF, DT_RESULTS_SIZE);
   int n = dt_saved_count(), k = 0;
   for (int i = 0; i < n; i++) if (i != skip) img[k++] = DT_SAVED_AREA[i];
+#ifdef DT_CUSTOM_RANGE
+  if (dt_custom_hi > dt_custom_lo) {               // the custom range rides at the end of the page
+    dt_custom_rec_t *c = (dt_custom_rec_t *)((uint8_t *)spi_buffer + DT_CUSTOM_REC_OFS);
+    c->magic = DT_CUSTOM_MAGIC; c->lo = dt_custom_lo; c->hi = dt_custom_hi;
+    c->check = dt_custom_sum(c->lo, c->hi);
+  }
+#endif
   return k;
 }
+
+#ifdef DT_CUSTOM_RANGE
+// The custom range as it was last kept, or none. Run once at start-up, before anything writes the page.
+static void dt_custom_load(void) {
+  const dt_custom_rec_t *c = (const dt_custom_rec_t *)((const uint8_t *)DT_SAVED_AREA + DT_CUSTOM_REC_OFS);
+  dt_custom_lo = dt_custom_hi = 0;
+  if (c->magic == DT_CUSTOM_MAGIC && c->check == dt_custom_sum(c->lo, c->hi) && dt_custom_ok(c->lo, c->hi)) {
+    dt_custom_lo = c->lo; dt_custom_hi = c->hi;
+  }
+}
+// Make lo..hi the custom range and keep it (one flash write, none if it is the same range)
+static void dt_custom_set(freq_t lo, freq_t hi) {
+  if (lo == dt_custom_lo && hi == dt_custom_hi) return;
+  dt_custom_lo = lo; dt_custom_hi = hi;
+  dt_saved_image(-1);
+  DT_SAVED_WRITE(spi_buffer);
+}
+// "40.000" for 40 MHz: MHz to the nearest kHz, in whole numbers (a float loses the kHz above 100 MHz)
+static char *dt_fmt_mhz3(char *p, freq_t hz) {
+  uint32_t khz = (hz + 500) / 1000;
+  p = dt_fmt_uint(p, khz / 1000);
+  *p++ = '.';
+  *p++ = (char)('0' + khz / 100 % 10); *p++ = (char)('0' + khz / 10 % 10); *p++ = (char)('0' + khz % 10);
+  *p = 0;
+  return p;
+}
+#endif
 
 static void dt_saved_delete(int i) {
   dt_saved_image(i);
@@ -405,7 +484,7 @@ static int dt_saved_add(void) {
   dt_saved_t *r = (dt_saved_t *)spi_buffer + k;          // built in place, no RAM copy
   memset(r, 0, sizeof *r);
   r->magic = DT_SAVED_MAGIC; r->seq = (uint16_t)(seq + 1) ? (uint16_t)(seq + 1) : 1;   // 0 means none
-  r->band = dt_band; r->f_dip = U.res.f_dip; r->f0 = frequency0; r->f1 = frequency1;
+  r->band = dt_saved_band(dt_band); r->f_dip = U.res.f_dip; r->f0 = frequency0; r->f1 = frequency1;
   r->swr100 = U.res.swr < 600.0f ? (uint16_t)(U.res.swr * 100.0f + 0.5f) : 65535;
   int pts = sweep_points < DT_CURVE_MAX ? sweep_points : DT_CURVE_MAX;
   for (int i = 0; i < pts; i++) {
@@ -484,6 +563,12 @@ static const char *dt_help_text(uint8_t view) {
   case V_CHART:    return "#CHARTS\nSWR, Smith and R + jX across the band. Roll the jog to move the marker or tap the chart; its readings are at the top.\nPush the jog or press CHART for the next chart. The arrows step bands.\n"
                           "On the Smith chart the green circle is SWR 2:1: inside it is under 2.";
   case V_SAVED:    return "#SAVED RESULTS\nResults you saved in Antenna Check. Select one to lay its curve under a live sweep and see what your last change did.";
+#ifdef DT_CUSTOM_RANGE
+  case V_CUSTOM:   return "#CUSTOM RANGE\nA band of your own, for a frequency that is not in the lists. Tap Start and End to type them, then Use this range.\n"
+                          "Antenna Check, the charts and Tune Mode then work on it, and the sweep shows exactly what you typed.\n"
+                          "#CALIBRATION\nIt uses a calibration that covers the whole range. If none does, Calibrate opens, with This band only for just this range.\n"
+                          "One range is kept, also when the unit is off. In Antenna Check the arrows step to the amateur band above or below it.";
+#endif
   case V_SETTINGS: return "#SETTINGS\nReference 75 " OHM " is for TV coax and 75 " OHM " antennas: SWR and the Smith chart are worked out against 75 " OHM ". Calibrate with your normal 50 " OHM " LOAD as usual.\n"
                           "#ITU REGION\nPicks the IARU band plan for Antenna Check MODE targets and for band edges that differ by region (40m, 80m, 160m, 2m, 70cm). Region 2 is the Americas default.\n"
                           "#TOUCH CALIBRATION\nUse the stylus or a fingernail, not a fingertip, or taps land a little off.\n"
@@ -558,7 +643,11 @@ static void dt_build_model(void) {
     M.cal = dt_cal_state();
     M.uncal = !dt_cal_ok();
     const dt_saved_t *ref = U.cmp_seq ? dt_saved_find(U.cmp_seq) : NULL;
-    if (!ref || ref->band != dt_band) { ref = NULL; U.cmp_seq = 0; }
+    if (!ref || dt_saved_index(ref) != dt_band) { ref = NULL; U.cmp_seq = 0; }
+#ifdef DT_CUSTOM_RANGE
+    // A result saved on the custom range belongs to the range it was swept on, not to whatever is typed now
+    if (ref && dt_band == DT_BAND_CUSTOM && (ref->f0 != frequency0 || ref->f1 != frequency1)) { ref = NULL; U.cmp_seq = 0; }
+#endif
     dt_set_keys("MENU", DT_KEY_DOWN, ref ? "CLEAR" : "BAND", DT_KEY_UP);
     M.keys[4] = M.uncal ? "CAL" : "SAVE";
     if (ref) {
@@ -622,6 +711,16 @@ static void dt_build_model(void) {
     for (int i = 0; i < DT_GROUPS; i++) { M.items[i].label = dt_groups[i].name; M.items[i].value = dt_groups[i].span; }
     M.n_items = DT_GROUPS;
     M.note = "Pick a group, then a band. Bands without a calibration go straight to the calibration steps.";
+#ifdef DT_CUSTOM_RANGE
+    { static char span[28];                        // "1234.567-1234.567 MHz"
+      M.items[DT_GROUPS].label = "Custom range";
+      if (dt_custom_hi) {
+        char *t = dt_fmt_mhz3(span, dt_custom_lo); *t++ = '\x83'; strcpy(dt_fmt_mhz3(t, dt_custom_hi), " MHz");
+        M.items[DT_GROUPS].value = span;
+      } else M.items[DT_GROUPS].value = "type your own";
+      M.n_items = DT_GROUPS + 1;
+      M.note = "Pick a group, then a band, or type a range of your own. Bands without a calibration go straight to the calibration steps."; }
+#endif
     dt_set_keys(dt_band >= 0 ? "BACK" : "MENU", "UP", "DOWN", "SELECT");
     break;
   case V_BANDS: {
@@ -677,6 +776,12 @@ static void dt_build_model(void) {
         if (first < 0) first = b;
         last = b;
       }
+#ifdef DT_CUSTOM_RANGE
+    if (dt_custom_hi && dt_custom_lo >= cal_frequency0 && dt_custom_hi <= cal_frequency1) {   // the typed range is ready too
+      if (M.cal_band_n < 12) M.cal_band_list[M.cal_band_n++] = dt_bands[DT_BAND_CUSTOM].name;
+      if (first < 0) first = last = DT_BAND_CUSTOM;
+    }
+#endif
     static char span[24];
     if (first >= 0) {
       char *p = span;
@@ -887,7 +992,34 @@ static void dt_build_model(void) {
     M.kp_err = U.kp_err;
     if (U.kp_target) dt_set_keys("BACK", "RESET", "kHz", "MHz");      // RESET: the target back to the MODE's frequency
     else             dt_set_keys("BACK", "kHz", "MHz", NULL);
+#ifdef DT_CUSTOM_RANGE
+    if (U.kp_target >= 2) {                        // Custom range: its start or its end
+      M.title = U.kp_target == 2 ? "ENTER START" : "ENTER END";
+      dt_set_keys("BACK", "kHz", "MHz", NULL);
+    }
+#endif
     break;
+#ifdef DT_CUSTOM_RANGE
+  case V_CUSTOM: {
+    char *lo = dt_multi_txt[0], *hi = dt_multi_txt[1];   // "1234.567 MHz" each (the list screens' text rows, free here)
+    static const char *const notes[] = {
+      "Type where the sweep starts and where it ends. The range then works like a band: Antenna Check, the charts and This band only.",
+      "Type a start and an end first.",
+      "The end has to be above the start.",
+      "Too narrow: a range has to be 10 kHz or more.",
+    };
+    M.screen = DT_SCR_LIST; M.title = "CUSTOM RANGE";
+    M.items[0].label = "Start"; M.items[1].label = "End"; M.items[2].label = "Use this range";
+    if (U.cu_lo) { strcpy(dt_fmt_mhz3(lo, U.cu_lo), " MHz"); M.items[0].value = lo; } else M.items[0].value = "not set";
+    if (U.cu_hi) { strcpy(dt_fmt_mhz3(hi, U.cu_hi), " MHz"); M.items[1].value = hi; } else M.items[1].value = "not set";
+    M.items[2].value = U.cu_err ? "check the range" : "Antenna Check";
+    M.items[2].value_warn = U.cu_err != 0;
+    M.n_items = 3;
+    M.note = notes[U.cu_err < 4 ? U.cu_err : 0];
+    dt_set_keys("BACK", "UP", "DOWN", "SELECT");
+    break;
+  }
+#endif
   case V_SAVED: {
     static char lbl[DT_SAVED_MAX][20];      // "#65535  GMRS/FRS": 16 and the end
     int n = dt_saved_count();
@@ -895,7 +1027,7 @@ static void dt_build_model(void) {
     for (int i = 0; i < n; i++) {
       const dt_saved_t *r = &DT_SAVED_AREA[i];
       char *p = lbl[i]; *p++ = '#'; p = dt_fmt_uint(p, r->seq); *p++ = ' '; *p++ = ' ';
-      strcpy(p, dt_bands[r->band].name);
+      strcpy(p, dt_bands[dt_saved_index(r)].name);
       M.items[i].label = lbl[i];
       dt_saved_text(dt_multi_txt[i], r);
       M.items[i].value = dt_multi_txt[i];
@@ -985,7 +1117,7 @@ bool dt_ui_draw(uint16_t redraw) {
     // stepping through several bands is one flash write, not one per press
     if (U.band_save && dt_band >= 0 && chVTGetSystemTimeX() - U.band_time >= MS2ST(5000)) {
       U.band_save = 0;
-      if (DT_BAND_NUM != dt_band + 1) { DT_SET_BAND(dt_band + 1); dt_save_config(); }
+      if (DT_BAND_NUM != dt_band_cfg(dt_band)) { DT_SET_BAND(dt_band_cfg(dt_band)); dt_save_config(); }
     }
     if (U.view == V_TUNE) {
       dt_tune_read(&U.tune_swr, &U.tune_r, &U.tune_x);
@@ -1051,6 +1183,9 @@ void dt_ui_start(void) {
   DT_LOG("dt start flags %x band %d", DT_CFG_FLAGS, DT_CFG_BAND);
   U.cab_loss_hf = U.cab_loss_vhf = U.cab_loss_band = -1; U.cab_band = -1;   // Cable Check: nothing measured yet (0 is 160m)
   dt_itu_apply(dt_itu_load());                     // band edges + MODE table for the saved region
+#ifdef DT_CUSTOM_RANGE
+  dt_custom_load();                                // the custom range, if one was kept
+#endif
   // Once: bring over calibrations from the stock layout (factory or DipStick 0.6)
   if (!(DT_CFG_FLAGS & DT_FLAG_IMPORTED)) {
     DT_CFG_FLAGS |= DT_FLAG_IMPORTED;              // marked first: never retried, even if it fails
@@ -1066,7 +1201,10 @@ void dt_ui_start(void) {
   dt_ui_enter();
   // Power up on the last band used, if its calibration is still there
   int b = (int)DT_BAND_NUM - 1;
-  if (b >= 0 && b < DT_BAND_COUNT && dt_band_cal_slot(b) >= 0) {
+#ifdef DT_CUSTOM_RANGE
+  if (b >= DT_BAND_COUNT) b = DT_BAND_NUM == DT_BAND_CFG_CUSTOM ? DT_BAND_CUSTOM : -1;
+#endif
+  if (b >= 0 && b < DT_BANDS_ALL && dt_band_cal_slot(b) >= 0) {
     dt_select_band(b);
     dt_go(V_CHECK, 0);
   }
@@ -1234,7 +1372,7 @@ static void dt_cal_start(uint8_t range) {
     if (p && (range == DT_CAL_PRESETS ? p->_cal_frequency0 != lo || p->_cal_frequency1 != hi
                                       : p->_reserved == 0 && (p->_cal_frequency0 < lo || p->_cal_frequency1 > hi))) {
       int n = 0, first = 0, skip = range < DT_CAL_PRESETS ? -1 : dt_band;   // a preset is no band's
-      for (int b = 0; b < DT_BAND_COUNT; b++)
+      for (int b = 0; b < DT_BANDS_ALL; b++)       // (the custom range counts as a band here)
         if (b != skip && dt_band_cal_slot(b) == s && !n++) first = b;
       if (n) {
         strcpy(dt_cal_warn, "Replaces what "); strcat(dt_cal_warn, dt_bands[first].name);
@@ -1476,7 +1614,12 @@ static int dt_list_len(void) {
     case V_MENU:      return M_COUNT;
     case V_ADV:       return A_COUNT;
     case V_MULTI:     return U.multi_n;
+#ifdef DT_CUSTOM_RANGE
+    case V_GROUPS:    return DT_GROUPS + 1;        // and Custom range
+    case V_CUSTOM:    return 3;
+#else
     case V_GROUPS:    return DT_GROUPS;
+#endif
     case V_BANDS:     return dt_groups[U.group].count;
     case V_CAL_SETUP: return dt_band >= 0 ? DT_CAL_PRESETS + 1 : DT_CAL_PRESETS;
     case V_SETTINGS:  return S_COUNT;
@@ -1565,7 +1708,14 @@ static void dt_back(void) {
     case V_ABOUT:     dt_go(V_SETTINGS, S_ABOUT); break;
     case V_SAVED:     dt_go(V_MENU, M_SAVED); break;
     case V_TUNE:      dt_go(V_MENU, M_TUNE); break;
-    case V_KEYPAD:    dt_go(U.kp_target ? V_CHECK : V_TUNE, 0); break;
+    case V_KEYPAD:
+#ifdef DT_CUSTOM_RANGE
+      if (U.kp_target >= 2) { dt_go(V_CUSTOM, U.kp_target - 2); break; }
+#endif
+      dt_go(U.kp_target ? V_CHECK : V_TUNE, 0); break;
+#ifdef DT_CUSTOM_RANGE
+    case V_CUSTOM:    dt_go(V_GROUPS, DT_GROUPS); break;
+#endif
     case V_CHART:                                  // back to the menu it was opened from
       if (U.chart_adv) dt_go(V_ADV, U.chart == DT_CHART_RX ? A_RX : A_SMITH);
       else             dt_go(V_MENU, M_SWR);
@@ -1610,7 +1760,7 @@ static void dt_open_band(int b) {
     dt_select_band(b);
     dt_go(V_CHECK, 0);
   }
-  if (DT_BAND_NUM != b + 1) { DT_SET_BAND(b + 1); dt_save_config(); }   // power up on this band next time
+  if (DT_BAND_NUM != dt_band_cfg(b)) { DT_SET_BAND(dt_band_cfg(b)); dt_save_config(); }   // power up on this band next time
 }
 
 // BAND up / down on Antenna Check: the next band above or below this one, by
@@ -1619,6 +1769,11 @@ static void dt_open_band(int b) {
 static int dt_band_step_target(int dir) {
   if (dt_band < 0) return -1;
   int first, end;
+#ifdef DT_CUSTOM_RANGE
+  // From the custom range the arrows go to the amateur band above or below it; BAND brings it back
+  if (dt_band == DT_BAND_CUSTOM)        { first = DT_BAND_HF_FIRST;   end = DT_BAND_LORA_FIRST; }
+  else
+#endif
   if (dt_band < DT_BAND_LORA_FIRST)     { first = DT_BAND_HF_FIRST;   end = DT_BAND_LORA_FIRST; }
   else if (dt_band < DT_BAND_SVC_FIRST) { first = DT_BAND_LORA_FIRST; end = DT_BAND_SVC_FIRST; }
   else                                  { first = DT_BAND_SVC_FIRST;  end = DT_BAND_COUNT; }
@@ -1648,6 +1803,17 @@ static void dt_band_step(int dir) {
 static void dt_saved_compare(int i) {
   if (i >= dt_saved_count()) return;
   const dt_saved_t *r = &DT_SAVED_AREA[i];
+#ifdef DT_CUSTOM_RANGE
+  if (r->band == DT_SAVED_BAND_CUSTOM) {           // saved on a typed range: that range becomes the custom range again
+    uint16_t seq = r->seq;
+    freq_t f0 = r->f0, f1 = r->f1;                 // (kept: setting the range rewrites the page r points into)
+    if (!dt_custom_ok(f0, f1)) return;
+    dt_custom_set(f0, f1);
+    dt_open_band(DT_BAND_CUSTOM);
+    if (U.view == V_CHECK) U.cmp_seq = seq;
+    return;
+  }
+#endif
   dt_open_band(r->band);
   if (U.view == V_CHECK) U.cmp_seq = r->seq;      // not when the band still needs calibrating
 }
@@ -1795,6 +1961,25 @@ static freq_t dt_kp_value(uint32_t unit) {
 
 static void dt_kp_enter(uint32_t unit) {
   freq_t f = dt_kp_value(unit);
+#ifdef DT_CUSTOM_RANGE
+  if (U.kp_target >= 2) {                          // Custom range: its start (2) or its end (3)
+    uint8_t row = (uint8_t)(U.kp_target - 2);
+    if (!U.kp[0]) { dt_go(V_CUSTOM, row); return; }   // nothing typed: back unchanged
+    if (f < DT_KP_MIN || f > FREQUENCY_MAX) {
+#ifdef DT_V2
+      U.kp_err = f && f < DT_KP_MIN ? "Too low: 10 kHz or more" : "Too high for this unit";
+#else
+      U.kp_err = f && f < DT_KP_MIN ? "Too low: 10 kHz or more" : "Too high for the H4";
+#endif
+      U.dirty = true;
+      return;
+    }
+    if (row) U.cu_hi = f; else U.cu_lo = f;
+    U.cu_err = 0;
+    dt_go(V_CUSTOM, row + 1);                      // from the start on to the end, from the end to Use this range
+    return;
+  }
+#endif
   if (U.kp_target) {                               // Antenna Check's TARGET: anywhere in the sweep on screen
     if (!U.kp[0]) { dt_go(V_CHECK, 0); return; }   // nothing typed: back unchanged
     if (f < frequency0 || f > frequency1) { U.kp_err = "Outside this band's sweep"; U.dirty = true; return; }
@@ -1817,6 +2002,25 @@ static void dt_kp_enter(uint32_t unit) {
   dt_go(V_TUNE, 0);
   dt_tune_apply();
 }
+
+#ifdef DT_CUSTOM_RANGE
+// BANDS > Custom range: the start and the end as rows to type, then "Use this range"
+static void dt_custom_open(void) {
+  U.cu_lo = dt_custom_lo; U.cu_hi = dt_custom_hi; U.cu_err = 0;
+  dt_go(V_CUSTOM, dt_custom_hi ? 2 : 0);           // one is there already: a push opens it as it is
+}
+static void dt_kp_open_custom(uint8_t row) {       // 0 the start, 1 the end
+  U.kp[0] = 0; U.kp_err = NULL; U.kp_target = (uint8_t)(2 + row);
+  dt_go(V_KEYPAD, 0);
+}
+static void dt_custom_use(void) {
+  U.cu_err = !U.cu_lo || !U.cu_hi ? 1 : U.cu_hi <= U.cu_lo ? 2 : U.cu_hi - U.cu_lo < DT_CUSTOM_MIN_SPAN ? 3 : 0;
+  if (U.cu_err) { U.dirty = true; return; }
+  dt_custom_set(U.cu_lo, U.cu_hi);
+  U.have = false;                                  // what was swept before is not this range
+  dt_open_band(DT_BAND_CUSTOM);                    // Antenna Check, or Calibrate when nothing covers the range
+}
+#endif
 
 // Wait until nothing touches the screen
 static void dt_touch_wait_up(void) {
@@ -1866,7 +2070,16 @@ static void dt_select(void) {
   case V_MULTI:
     if (U.sel < U.multi_n) dt_open_band(dt_groups[U.multi_group].first + U.sel);
     break;
+#ifdef DT_CUSTOM_RANGE
+  case V_CUSTOM:
+    if (U.sel < 2) dt_kp_open_custom(U.sel);
+    else dt_custom_use();
+    break;
+#endif
   case V_GROUPS: {
+#ifdef DT_CUSTOM_RANGE
+    if (U.sel == DT_GROUPS) { dt_custom_open(); break; }
+#endif
     U.group = U.sel;
     int sel = 0;
     if (dt_band >= dt_groups[U.group].first && dt_band < dt_groups[U.group].first + dt_groups[U.group].count)
@@ -2081,6 +2294,12 @@ static void dt_key(int k) {
     break;
   case V_KEYPAD:
     if (k == 0) dt_back();
+#ifdef DT_CUSTOM_RANGE
+    else if (U.kp_target >= 2) {                   // Custom range: BACK, kHz, MHz
+      if (k == 1) dt_kp_enter(1000);
+      if (k == 2) dt_kp_enter(1000000);
+    }
+#endif
     else if (U.kp_target) {                        // BACK, RESET, kHz, MHz
       if (k == 1) { dt_mode_apply(); dt_go(V_CHECK, 0); }
       if (k == 2) dt_kp_enter(1000);

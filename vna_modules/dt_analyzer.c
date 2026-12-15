@@ -14,12 +14,15 @@
  * any later version.
  */
 #ifdef __DT_ANALYZER__
+#ifndef DT_BANDS_ALL
+#define DT_BANDS_ALL DT_BAND_COUNT   // a build without the custom range (the ports define only DT_BAND_COUNT)
+#endif
 
 //------------------------------------------------------------------------------
 // Band presets (ITU Region 2 / US base edges). Menu groups: see DT_BAND_* in
 // nanovna.h. Region 1/3 edges come from dt_edge_ov via dt_band_lo/hi.
 //------------------------------------------------------------------------------
-const dt_band_t dt_bands[DT_BAND_COUNT] = {
+const dt_band_t dt_bands[DT_BANDS_ALL] = {
   {  1800000,   2000000, "160m"},
   {  3500000,   4000000, "80m" },
   {  5330500,   5406500, "60m" },
@@ -54,6 +57,10 @@ const dt_band_t dt_bands[DT_BAND_COUNT] = {
   { 968000000,  988000000, "ADS-B 978"},
   {1080000000, 1100000000, "ADS-B 1090"},
 #endif
+#ifdef DT_CUSTOM_RANGE
+  // The range the user typed (DT_BAND_CUSTOM). Its edges are dt_custom_lo and dt_custom_hi.
+  {0, 0, "Custom"},
+#endif
 };
 
 // Sparse ITU edge overrides (flash). Bands not listed keep dt_bands[] edges.
@@ -72,6 +79,9 @@ static const struct { uint8_t band, region; freq_t lo, hi; } dt_edge_ov[] = {
 
 freq_t dt_target_freq = 0;   // 0 = use sweep center
 int8_t dt_band = -1;         // -1 = no band preset
+#ifdef DT_CUSTOM_RANGE
+freq_t dt_custom_lo, dt_custom_hi;   // the custom range (dt_ui.c sets and stores it); hi 0 = none set
+#endif
 int8_t dt_mode = DT_MODE_BAND;
 int8_t dt_itu = DT_ITU_R2;
 
@@ -197,6 +207,9 @@ static int dt_itu_table(void) {
 }
 
 freq_t dt_band_lo(int b) {
+#ifdef DT_CUSTOM_RANGE
+  if (b == DT_BAND_CUSTOM) return dt_custom_lo;
+#endif
   if (b < 0 || b >= DT_BAND_COUNT) return 0;
   for (unsigned i = 0; i < sizeof dt_edge_ov / sizeof dt_edge_ov[0]; i++)
     if (dt_edge_ov[i].band == (uint8_t)b && dt_edge_ov[i].region == (uint8_t)dt_itu)
@@ -205,6 +218,9 @@ freq_t dt_band_lo(int b) {
 }
 
 freq_t dt_band_hi(int b) {
+#ifdef DT_CUSTOM_RANGE
+  if (b == DT_BAND_CUSTOM) return dt_custom_hi;
+#endif
   if (b < 0 || b >= DT_BAND_COUNT) return 0;
   for (unsigned i = 0; i < sizeof dt_edge_ov / sizeof dt_edge_ov[0]; i++)
     if (dt_edge_ov[i].band == (uint8_t)b && dt_edge_ov[i].region == (uint8_t)dt_itu)
@@ -226,9 +242,12 @@ void dt_itu_apply(int region) {
 }
 
 freq_t dt_mode_target(int band, int mode) {
-  if (band < 0 || band >= DT_BAND_COUNT) return 0;
+  if (band < 0 || band >= DT_BANDS_ALL) return 0;
   if (mode <= DT_MODE_BAND || mode >= DT_MODE_COUNT)
     return dt_band_center(band);
+#ifdef DT_CUSTOM_RANGE
+  if (band == DT_BAND_CUSTOM) return 0;            // a typed range has no band plan: its middle only
+#endif
   return dt_mode_hz[dt_itu_table()][band][mode - 1];
 }
 
@@ -584,7 +603,10 @@ float dt_coaxtest_z0(dt_cable_t *c) {
 }
 
 int dt_band_cal_slot(int b) {
-  if (b < 0 || b >= DT_BAND_COUNT) return -1;
+  if (b < 0 || b >= DT_BANDS_ALL) return -1;
+#ifdef DT_CUSTOM_RANGE
+  if (b == DT_BAND_CUSTOM && dt_custom_hi <= dt_custom_lo) return -1;   // none set
+#endif
   return dt_find_cal_slot(dt_band_lo(b), dt_band_hi(b));
 }
 
@@ -764,9 +786,15 @@ int dt_cal_repair(void) {
 
 // Returns saved slot that was loaded, or -1 if none matched
 int dt_select_band(int b) {
-  if (b < 0 || b >= DT_BAND_COUNT) return -1;
+  if (b < 0 || b >= DT_BANDS_ALL) return -1;
   freq_t lo = dt_band_lo(b), hi = dt_band_hi(b);
   freq_t margin = (hi - lo) / 2;                     // show half a band each side
+#ifdef DT_CUSTOM_RANGE
+  if (b == DT_BAND_CUSTOM) {
+    if (hi <= lo) return -1;                         // none set
+    margin = 0;                                      // what was typed is what is swept
+  }
+#endif
   freq_t start = lo - margin, stop = hi + margin;
   // Prefer a slot covering the whole view, then one covering at least the band
   int slot = dt_find_cal_slot(start, stop);
