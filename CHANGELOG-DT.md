@@ -18,7 +18,29 @@
 - Known: a first install over the stock firmware loses what was saved in stock
   slots 1 and 2. The factory calibration in slot 0 is kept and imported, and
   the backup from the install steps holds all of them.
-- The screens are unchanged.
+- **New: Custom range.** BANDS has a fifth row, Custom range: type a start
+  and an end frequency and it works like a band of your own, for anything the
+  lists do not have (8m, 4m, Freenet, PMR446, a filter's passband). Antenna
+  Check, the charts and Tune Mode run on it, and the sweep is exactly what you
+  typed. It uses a calibration that covers the range, or its own from This band
+  only. One range is kept, also when the unit is off, and results saved on it
+  show as Custom. From issue #119; it also answers #226, #243 and #251.
+- **Fixed: with nothing connected, Antenna Check flickered between "No load"
+  and HIGH** on a calibration that was not perfect (issue #170). It says No
+  load when most of the sweep reflects everything. KJ5HST's fix.
+- **Fixed: with every band slot in use, This band only made band
+  calibrations take turns in one slot.** It now uses a preset slot whose
+  imported calibration no band needs, and starter calibrations go to a free
+  slot. KJ5HST's fix.
+- **Fixed: BACK on the main menu before any band was chosen** opened an
+  Antenna Check with no band. It opens the band list. KJ5HST's fix.
+- **Fixed: "press again" in Settings** stayed armed after leaving the screen
+  (issue #228), and **Cable Check named a band for a loss** it had not
+  measured yet. tanganyika's fixes.
+- **8 KB of working memory freed:** the display list moved to memory the H4
+  was not using. tanganyika's change.
+- The Windows kit's closing text now says plainly that an update needs
+  nothing more: the three things it lists are for a first install.
 
 ## DT-1.17 (4" NanoVNA-H4)
 Fixes only, no new features. Most of them came from KJ5HST's review of the H4

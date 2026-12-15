@@ -175,13 +175,15 @@ echo.
 echo   The H4 restarts by itself. If the screen stays dark, unplug it and
 echo   switch it off and on.
 echo.
-echo   Next:
+echo   Updating from an earlier DipStick? You are done: your settings,
+echo   calibrations and saved results are kept.
+echo.
+echo   First time on DipStick? Three things to do once:
 echo     1. Settings ^> Generator chip: check it matches your H4
 echo        ^(the back label ends in MS for MS5351; the FAQ explains^).
 echo     2. Settings ^> Touch cal, with the stylus or a fingernail.
-echo     3. First time on DipStick? Menu ^> Calibrate: do HF ALL and VHF/UHF
-echo        with the parts that came with the H4. If you are updating
-echo        DipStick, your calibrations are kept.
+echo     3. Menu ^> Calibrate: do HF ALL and VHF/UHF with the parts that
+echo        came with the H4.
 echo.
 echo   Your backup is %BACKUP% in this folder.
 echo   To go back to what was on the H4 before, run restore.bat.
