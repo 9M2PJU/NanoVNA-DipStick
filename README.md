@@ -188,7 +188,8 @@ report its bugs, there, not here.
   anything the lists do not have. The sweep is exactly what you typed.
   **Calibrate → Everything** is one rough calibration over 1.5 to 1000 MHz, used
   only where no other calibration reaches, so a custom range opens without
-  calibrating first.
+  calibrating first. Or tap TARGET in Antenna Check and type any frequency:
+  it goes to that band, or to a range around the frequency.
 - **Band ▲ / ▼**: the arrow keys either side of BAND in Antenna Check step to
   the next band (30m → 20m, 10m → 6m), no menus.
 - **Charts**: SWR, Smith (with the 2:1 circle) and R + jX across the band, with

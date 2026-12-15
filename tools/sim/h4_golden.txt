@@ -8,7 +8,7 @@
 08_bands_hf 3011633dc53bbae9
 09_check_20m f9c93596cc736bc7
 10_keypad_target 8ddd9b957b233468
-11_keypad_target_error b5acccb1b5ae0bcd
+11_keypad_target_error d2d5a2f9396ffd36
 12_check_mode_am 3799e0de42737904
 13_check_step_nocal b1460ac36cfaa5be
 14_check_target_on_dip b219ed10c515fc33
@@ -24,7 +24,7 @@
 24_check_open 4fc5887be568f8ba
 25_multi_hf 6932c13a9efb1523
 26_multi_vhf a3eb4cfb391452fe
-27_nocal_to_setup e1d4566ae0b80d9f
+27_nocal_to_setup 0b0bfb90df828613
 28_check_23cm 9c2b04fae8a49a20
 29_poweron_40m 4a7d6af1e7cc4f48
 30_check_uncal 60c6f84c5598dc0d
@@ -50,9 +50,9 @@
 50_cable_coax 21df504e2d3b743f
 51_cable_vf 99fa5c8f006da6e7
 52_cable_vf_low 3e7331ae865a3f50
-53_help_check 2ddcb85b0919b515
+53_help_check 7cfd4215ebb9ba65
 54_help_0 9b568f6adc3ff10f
-55_help_1 2ddcb85b0919b515
+55_help_1 7cfd4215ebb9ba65
 56_help_2 03d016eab18579e0
 57_help_17 775674d376305cc4
 58_help_11 aa6ca3d74cbc8005
@@ -82,11 +82,14 @@
 82_custom_saved 7b2004bbc2350236
 83_custom_compare 5e8a0c7b0b5afe14
 84_custom_no_cal b346f102522ba912
-85_custom_cal_setup f9a3689612655909
+85_custom_cal_setup 86172711cedb0ca4
 86_custom_cal_done c93fc6628e8bbcfc
-87_custom_replace_asks bec167319aa2ecc1
+87_custom_replace_asks 4d411da49a5bd3e8
 88_help_custom 40fc0fa6a65f02c1
-89_cal_setup_everything 61b575ca1d0a619a
+89_cal_setup_everything 126fd888e03c717f
 90_cal_done_everything f64755dc344783b5
 91_bands_on_everything 7510679d89f5574e
 92_custom_on_everything 64e41515e24dc3c3
+93_target_to_band 381c289603e93268
+94_target_to_custom 976873c1d9b91ffe
+95_cal_setup_done_marks fea02ded48fa6299

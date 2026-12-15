@@ -564,7 +564,11 @@ static const char *dt_help_text(uint8_t view) {
   // (a paragraph must stay under 200 characters, and a page must fit above the keys: the simulator checks both)
   case V_CHECK:    return "#ANTENNA CHECK\nThe big number is the SWR at your TARGET, rated GOOD / OK / HIGH and with up to five squares. BEST SWR is the lowest point of the sweep and where it is.\n"
                           "#TARGET AND MODE\nMODE is what you'll use the band for (CW, DIGITAL, SSB, AM, FM). TARGET moves to the middle of that part of the band plan for your ITU region (Settings).\n"
+#ifdef DT_CUSTOM_RANGE
+                          "Push the jog or tap MODE for the next mode. Roll the jog to nudge the TARGET, or tap it to type any frequency, in this band or not. RESET puts it back.\n"
+#else
                           "Push the jog or tap MODE for the next mode. Roll the jog to nudge the TARGET, or tap it to type an exact frequency; RESET there puts it back.\n"
+#endif
                           "#TRIMMING\nSHORTEN: the dip is below your target, so the antenna is too long. LENGTHEN: it is too short.\n"
                           "#KEYS\nThe arrows step bands, BAND opens the list, SAVE keeps the result to compare later.";
   case V_MULTI:    return "#MULTI-BAND SCAN\nSweeps every band of a group, one at a time, and shows the best SWR and its frequency in each. Good for fan dipoles, EFHWs and verticals.\nGROUP picks HF, VHF/UHF, LoRa or other services. Select a band to open it in Antenna Check.";
@@ -772,6 +776,21 @@ static void dt_build_model(void) {
     M.items[DT_CAL_WIDE].label = "Everything";
     if (U.sel == DT_CAL_WIDE)
       M.note = "One rough calibration from 1.5 to 1000 MHz. DipStick uses it only where none of the others reaches, so custom ranges open without calibrating.";
+    // What is already done: a range calibrated on this unit shows in green, and the note says so
+    // for the highlighted one. This band only: when the band has a calibration of its own.
+    for (int i = 0; i < M.n_items; i++) {
+      freq_t lo, hi;
+      int sl;
+      if (U.cal_armed && i == U.sel) continue;       // this row is asking to replace something: "press again"
+      if (i < DT_CAL_PRESETS) { lo = dt_cal_ranges[i].lo; hi = dt_cal_ranges[i].hi; sl = dt_cal_ranges[i].slot; }
+      else { dt_view_range(dt_band, &lo, &hi); sl = dt_cal_slot_for(lo, hi); }
+      const properties_t *p = sl >= 0 ? get_properties(sl) : NULL;
+      if (!p || !(p->_cal_status & CALSTAT_APPLY) || p->_reserved || p->_cal_frequency0 != lo || p->_cal_frequency1 != hi) continue;
+      M.items[i].value_good = 1;
+      if (U.sel == i)
+        M.note = i == DT_CAL_WIDE ? "Calibrated on this unit. DipStick uses it only where none of the others reaches."
+                                  : "Calibrated on this unit. Do it again after you change cables or adapters.";
+    }
 #endif
     if (U.cal_armed) {                             // dt_cal_start(): another band uses the calibration it would replace
       M.items[U.sel].value = "press again"; M.items[U.sel].value_warn = 1;
@@ -2001,6 +2020,43 @@ static freq_t dt_kp_value(uint32_t unit) {
   return hz > 0xFFFFFFFFULL ? 0 : (freq_t)hz;
 }
 
+#ifndef DT_V2
+// What was typed is under 10 kHz. dt_kp_value() gives 0 for a number too big to hold and for a
+// typed zero alike, and the zero used to be called "too high".
+static bool dt_kp_low(freq_t f) {
+  if (f) return f < DT_KP_MIN;
+  for (const char *s = U.kp; *s; s++) if (*s > '0') return false;
+  return true;
+}
+#endif
+
+#ifdef DT_CUSTOM_RANGE
+// A TARGET typed outside the sweep on screen (DT-2.0): Antenna Check goes there instead of
+// refusing it. To the band it belongs to (inside its edges, or the half band each side that is
+// swept with it), the nearest if two reach it; with no band there, to a custom range 5% either
+// side of it. With no calibration for that, Calibrate opens, as for any band.
+static void dt_goto_freq(freq_t f) {
+  int best = -1;
+  freq_t bd = 0;
+  for (int b = 0; b < DT_BAND_COUNT; b++) {
+    freq_t lo = dt_band_lo(b), hi = dt_band_hi(b), d = f < lo ? lo - f : f > hi ? f - hi : 0;
+    if (d <= (hi - lo) / 2 && (best < 0 || d < bd)) { best = b; bd = d; }
+  }
+  if (best < 0) {
+    freq_t lo = f - f / 20, hi = f + f / 20;
+    lo -= lo % 1000; hi += 999; hi -= hi % 1000;   // whole kHz, as the Custom range screen shows them
+    if (lo < DT_KP_MIN) lo = DT_KP_MIN;
+    if (hi > FREQUENCY_MAX) hi = FREQUENCY_MAX;
+    if (hi - lo < DT_CUSTOM_MIN_SPAN) hi = lo + DT_CUSTOM_MIN_SPAN;
+    dt_custom_set(lo, hi);
+    best = DT_BAND_CUSTOM;
+  }
+  U.have = false;                                  // what was swept before is not this
+  dt_open_band(best);
+  if (U.view == V_CHECK) dt_target_freq = f;       // (not while it waits for a calibration)
+}
+#endif
+
 static void dt_kp_enter(uint32_t unit) {
   freq_t f = dt_kp_value(unit);
 #ifdef DT_CUSTOM_RANGE
@@ -2011,7 +2067,7 @@ static void dt_kp_enter(uint32_t unit) {
 #ifdef DT_V2
       U.kp_err = f && f < DT_KP_MIN ? "Too low: 10 kHz or more" : "Too high for this unit";
 #else
-      U.kp_err = f && f < DT_KP_MIN ? "Too low: 10 kHz or more" : "Too high for the H4";
+      U.kp_err = dt_kp_low(f) ? "Too low: 10 kHz or more" : "Too high for the H4";
 #endif
       U.dirty = true;
       return;
@@ -2024,7 +2080,12 @@ static void dt_kp_enter(uint32_t unit) {
 #endif
   if (U.kp_target) {                               // Antenna Check's TARGET: anywhere in the sweep on screen
     if (!U.kp[0]) { dt_go(V_CHECK, 0); return; }   // nothing typed: back unchanged
+#ifdef DT_CUSTOM_RANGE
+    if (f < DT_KP_MIN || f > FREQUENCY_MAX) { U.kp_err = dt_kp_low(f) ? "Too low: 10 kHz or more" : "Too high for the H4"; U.dirty = true; return; }
+    if (f < frequency0 || f > frequency1) { dt_goto_freq(f); return; }
+#else
     if (f < frequency0 || f > frequency1) { U.kp_err = "Outside this band's sweep"; U.dirty = true; return; }
+#endif
     dt_target_freq = f;
     dt_go(V_CHECK, 0);
     return;
@@ -2034,7 +2095,7 @@ static void dt_kp_enter(uint32_t unit) {
 #ifdef DT_V2
     U.kp_err = f && f < DT_KP_MIN ? "Too low: 10 kHz or more" : "Too high for this unit";
 #else
-    U.kp_err = f && f < DT_KP_MIN ? "Too low: 10 kHz or more" : "Too high for the H4";
+    U.kp_err = dt_kp_low(f) ? "Too low: 10 kHz or more" : "Too high for the H4";
 #endif
     U.dirty = true;
     return;

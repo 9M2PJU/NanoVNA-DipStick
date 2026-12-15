@@ -940,8 +940,14 @@ int main(int argc, char **argv) {
   expect("the screen shows it, and the hint still says SHORTEN", M.target == 14200000 && M.f_dip < M.target);
   tap(160, DT_CHECK_TARGET_Y + 10); strcpy(U.kp, "14150"); keyl("kHz");
   expect("kHz: 14150 kHz is 14.150 MHz", U.view == V_CHECK && dt_target_freq == 14150000);
+#ifdef DT_CUSTOM_RANGE
+  // DT-2.0 on the H4: a frequency outside the sweep is no longer refused (section 23). One the unit cannot reach is.
+  tap(160, DT_CHECK_TARGET_Y + 10); strcpy(U.kp, "3000"); keyl("MHz"); dt_build_model();
+  expect("a frequency the H4 cannot reach is refused, with a reason", U.view == V_KEYPAD && U.kp_err && M.kp_err && !strcmp(M.kp_err, "Too high for the H4") && dt_target_freq == 14150000);
+#else
   tap(160, DT_CHECK_TARGET_Y + 10); strcpy(U.kp, "7.1"); keyl("MHz"); dt_build_model();
   expect("a frequency outside the sweep is refused, with a reason", U.view == V_KEYPAD && U.kp_err && M.kp_err && dt_target_freq == 14150000);
+#endif
   dt_render(); shot("keypad_target_error");
   keyl("BACK"); expect("BACK leaves the target unchanged", U.view == V_CHECK && dt_target_freq == 14150000);
   tap(160, DT_CHECK_TARGET_Y + 10); keyl("MHz"); expect("nothing typed, MHz: back unchanged", U.view == V_CHECK && dt_target_freq == 14150000);
@@ -2083,8 +2089,8 @@ int main(int argc, char **argv) {
     push(); dt_build_model(); expect("the jog push (MODE) finds no band plan and leaves the target in the middle", dt_mode == DT_MODE_BAND && M.target == 14000000);
     tap(160, DT_CHECK_TARGET_Y + 10); strcpy(U.kp, "14.2"); keyl("MHz"); dt_build_model();
     expect("a typed TARGET inside the range is taken", U.view == V_CHECK && M.target == 14200000);
-    tap(160, DT_CHECK_TARGET_Y + 10); strcpy(U.kp, "15"); keyl("MHz");
-    expect("...and one outside it refused", U.view == V_KEYPAD && U.kp_err); keyl("BACK");
+    tap(160, DT_CHECK_TARGET_Y + 10); strcpy(U.kp, "3000"); keyl("MHz");
+    expect("...and one the H4 cannot reach refused (one outside the range goes there: section 23)", U.view == V_KEYPAD && U.kp_err); keyl("BACK");
 
     // It shows where a band does
     keyl("MENU"); dt_build_model();
@@ -2335,6 +2341,127 @@ int main(int argc, char **argv) {
     custom_reboot();
     expect("after a power cycle Everything is still there", slot_used[3] && dt_band_cal_slot(17) == 3);
 
+    memcpy(slots, keep, sizeof keep); memcpy(slot_used, used, sizeof used); memcpy(fake_flash, page, sizeof page);
+    DT_CFG_BAND = cfg_band; attached = PART_ANTENNA;
+    custom_reboot();
+  }
+#endif
+
+#ifdef DT_CUSTOM_RANGE
+  printf("23. A TARGET typed outside the sweep takes Antenna Check there (DT-2.0)\n");
+  { properties_t keep[SAVEAREA_MAX]; bool used[SAVEAREA_MAX]; uint16_t page[DT_RESULTS_SIZE / 2];
+    uint8_t cfg_band = DT_CFG_BAND;
+    int cb = -1;
+    for (int k = 0; k < DT_BAND_COUNT; k++) if (!strcmp(dt_bands[k].name, "CB")) cb = k;
+    memcpy(keep, slots, sizeof keep); memcpy(used, slot_used, sizeof used); memcpy(page, fake_flash, sizeof page);
+    for (int i = 0; i < SAVEAREA_MAX; i++) slot_used[i] = false;
+    memset(fake_flash, 0xFF, sizeof fake_flash);
+    preset_cal(0); preset_cal(1); preset_cal(3);          // HF ALL, VHF/UHF and Everything, made here
+    custom_reboot();
+    #define TYPE_TARGET(txt, unit) do { tap(160, DT_CHECK_TARGET_Y + 10); strcpy(U.kp, txt); keyl(unit); loop_once(); dt_build_model(); } while (0)
+    dt_open_band(5); loop_once();
+    expect("Antenna Check on 20m", U.view == V_CHECK && dt_band == 5 && dt_cal_ok());
+    TYPE_TARGET("14.3", "MHz");
+    expect("14.3 MHz is in the sweep on screen: the band stays and the target moves, as before", U.view == V_CHECK && dt_band == 5 && dt_target_freq == 14300000);
+    TYPE_TARGET("7.1", "MHz");
+    expect("7.1 MHz: Antenna Check goes to 40m", U.view == V_CHECK && dt_band == 3 && dt_cal_ok() && frequency0 < 7100000 && frequency1 > 7100000);
+    expect("...with the target on 7.100", dt_target_freq == 7100000 && M.target == 7100000);
+    expect("...and 40m is the band it powers up on", DT_BAND_NUM == dt_band_cfg(3));
+    dt_render(); shot("target_to_band");
+    TYPE_TARGET("490", "MHz");
+    expect("490 MHz is in no band: a custom range 5% either side of it, 465.5 to 514.5 MHz", U.view == V_CHECK && dt_band == DT_BAND_CUSTOM &&
+           dt_custom_lo == 465500000 && dt_custom_hi == 514500000 && frequency0 == 465500000 && frequency1 == 514500000);
+    expect("...measured with Everything, with nothing to calibrate, the target on 490.000", dt_cal_ok() && dt_band_cal_slot(DT_BAND_CUSTOM) == 3 &&
+           dt_target_freq == 490000000 && M.target == 490000000 && M.band && !strcmp(M.band, "Custom"));
+    dt_render(); shot("target_to_custom");
+    TYPE_TARGET("27.3", "MHz");
+    expect("27.3 MHz is inside CB and beside 10m: CB", cb >= 0 && U.view == V_CHECK && dt_band == cb && dt_target_freq == 27300000);
+    TYPE_TARGET("30.4", "MHz");
+    expect("30.4 MHz is in the half band swept above 10m: 10m", U.view == V_CHECK && dt_band == 9 && dt_target_freq == 30400000);
+    TYPE_TARGET("26.5", "MHz");
+    expect("26.5 MHz, between the bands: a range around it, measured with HF ALL", U.view == V_CHECK && dt_band == DT_BAND_CUSTOM && dt_custom_lo == 25175000 &&
+           dt_custom_hi == 27825000 && dt_band_cal_slot(DT_BAND_CUSTOM) == 0 && dt_cal_ok() && dt_target_freq == 26500000);
+    TYPE_TARGET("28", "MHz");
+    expect("28 MHz from there: 10m", U.view == V_CHECK && dt_band == 9 && dt_target_freq == 28000000);
+    TYPE_TARGET("1270", "MHz");
+    expect("1270 MHz is 23cm, which nothing calibrated reaches: Calibrate opens on This band only", U.view == V_CAL_SETUP && dt_band == 15 && U.sel == DT_CAL_PRESETS);
+    keyl("MENU"); dt_open_band(5); loop_once();
+    TYPE_TARGET("5", "kHz");
+    expect("5 kHz is refused: too low", U.view == V_KEYPAD && U.kp_err && !strcmp(U.kp_err, "Too low: 10 kHz or more") && dt_band == 5);
+    keyl("BACK");
+    TYPE_TARGET("0", "MHz");
+    expect("0 is too low, not too high", U.view == V_KEYPAD && U.kp_err && !strcmp(U.kp_err, "Too low: 10 kHz or more"));
+    keyl("BACK");
+    TYPE_TARGET("99999", "MHz");
+    expect("99999 MHz is too high", U.view == V_KEYPAD && U.kp_err && !strcmp(U.kp_err, "Too high for the H4") && dt_band == 5);
+    keyl("BACK"); expect("BACK: still on 20m", U.view == V_CHECK && dt_band == 5);
+    TYPE_TARGET("40", "kHz");
+    expect("40 kHz: a range 10 kHz wide (5% would be 4 kHz); nothing calibrated that low, so Calibrate opens for it", U.view == V_CAL_SETUP && dt_band == DT_BAND_CUSTOM &&
+           dt_custom_lo == 38000 && dt_custom_hi == 48000 && U.sel == DT_CAL_PRESETS);
+    keyl("MENU");
+    custom_reboot();
+    expect("the range is kept over a power cycle", dt_custom_lo == 38000 && dt_custom_hi == 48000);
+    // Tune Mode and Custom range: a typed zero is too low there too
+    dt_tune_open(); dt_kp_open(); strcpy(U.kp, "0"); keyl("MHz");
+    expect("Tune Mode: 0 is too low, not too high", U.view == V_KEYPAD && U.kp_err && !strcmp(U.kp_err, "Too low: 10 kHz or more"));
+    keyl("BACK"); keyl("MENU");
+    #undef TYPE_TARGET
+    memcpy(slots, keep, sizeof keep); memcpy(slot_used, used, sizeof used); memcpy(fake_flash, page, sizeof page);
+    DT_CFG_BAND = cfg_band; attached = PART_ANTENNA;
+    custom_reboot();
+  }
+#endif
+
+#ifdef DT_CAL_EVERYTHING
+  printf("24. Everything calibrated while the custom range has its own calibration in slot 3\n");
+  { properties_t keep[SAVEAREA_MAX]; bool used[SAVEAREA_MAX]; uint16_t page[DT_RESULTS_SIZE / 2]; char b[200];
+    uint8_t cfg_band = DT_CFG_BAND;
+    memcpy(keep, slots, sizeof keep); memcpy(used, slot_used, sizeof used); memcpy(page, fake_flash, sizeof page);
+    for (int i = 0; i < SAVEAREA_MAX; i++) slot_used[i] = false;
+    memset(fake_flash, 0xFF, sizeof fake_flash);
+    preset_cal(0); preset_cal(1);
+    custom_reboot();
+    custom_type("40", "45"); push();                       // nothing covers it: Calibrate, This band only
+    expect("40 to 45 MHz: Calibrate opens on This band only", U.view == V_CAL_SETUP && U.sel == DT_CAL_PRESETS);
+    push(); attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push(); attached = PART_ANTENNA;
+    snprintf(b, sizeof b, "its own calibration is saved in slot %d", band_own_slot(DT_BAND_CUSTOM));
+    expect(b, U.view == V_CAL_DONE && band_own_slot(DT_BAND_CUSTOM) == 3);
+    keyl("ANTENNA CHECK"); loop_once();
+    expect("Antenna Check on the custom range", U.view == V_CHECK && dt_band == DT_BAND_CUSTOM && dt_cal_ok());
+    custom_reboot();                                       // as after installing a new build
+    expect("it powers up there", U.view == V_CHECK && dt_band == DT_BAND_CUSTOM && dt_cal_ok());
+    keyl("MENU"); dt_go(V_MENU, M_CAL); push(); dt_build_model();
+    expect("Calibrate lists five rows", U.view == V_CAL_SETUP && M.n_items == 5);
+    expect("what is calibrated on this unit shows in green: HF all bands, VHF/UHF and This band only (the custom range has its own)",
+           M.items[0].value_good && M.items[1].value_good && M.items[4].value_good);
+    expect("LoRa / 33cm (a starter) and Everything (not done) do not", !M.items[2].value_good && !M.items[3].value_good);
+    expect("the note says so for the highlighted row", M.note && strstr(M.note, "Calibrated on this unit") && !dt_gfx_overflow());
+    jog(1); jog(1); dt_build_model();
+    expect("on LoRa / 33cm the note is the usual one", U.sel == 2 && M.note && strstr(M.note, "You need the OPEN"));
+    dt_go(V_CAL_SETUP, 3); push(); dt_build_model();
+    snprintf(b, sizeof b, "Everything asks first: \"%s\"", M.note ? M.note : "-");
+    expect(b, U.view == V_CAL_SETUP && U.cal_armed && M.note && strstr(M.note, "Custom"));
+    push();
+    expect("START again begins it", U.view == V_CAL_STEP);
+    attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push(); attached = PART_ANTENNA;
+    expect("Everything is saved in slot 3", U.view == V_CAL_DONE && slot_used[3] && slots[3]._cal_frequency0 == 1500000 && slots[3]._cal_frequency1 == 1000000000);
+    keyl("MENU"); expect("MENU", U.view == V_MENU);
+    dt_go(V_MENU, M_CAL); push(); dt_go(V_CAL_SETUP, 3); dt_build_model();
+    expect("Calibrate now shows Everything in green, and says it is calibrated", M.items[3].value_good && M.note && strstr(M.note, "Calibrated on this unit") && !dt_gfx_overflow());
+    expect("This band only is no longer green: the custom range's own calibration made way for it", !M.items[4].value_good);
+    dt_render(); shot("cal_setup_done_marks");
+    keyl("MENU");
+    dt_go(V_MENU, M_CHECK); push(); loop_once(); dt_build_model();
+    snprintf(b, sizeof b, "Antenna Check from the menu: on the custom range, calibrated (view %d band %d cal %d)", U.view, dt_band, M.cal);
+    expect(b, U.view == V_CHECK && dt_band == DT_BAND_CUSTOM && dt_cal_ok() && M.cal == 1);
+    keyl("BAND"); expect("BAND opens the list", U.view == V_GROUPS);
+    row(DT_GROUPS, list_row_h()); dt_build_model();
+    snprintf(b, sizeof b, "Custom range: Use this range says %s", M.items[2].value ? M.items[2].value : "(nothing)");
+    expect(b, U.view == V_CUSTOM && M.items[2].value && !strcmp(M.items[2].value, "EVERYTHING"));
+    push(); loop_once(); dt_build_model();
+    expect("...and opens Antenna Check, calibrated", U.view == V_CHECK && dt_cal_ok() && M.cal == 1 && !M.uncal);
+    custom_reboot(); dt_build_model();
+    expect("after a power cycle: still calibrated", U.view == V_CHECK && dt_band == DT_BAND_CUSTOM && dt_cal_ok());
     memcpy(slots, keep, sizeof keep); memcpy(slot_used, used, sizeof used); memcpy(fake_flash, page, sizeof page);
     DT_CFG_BAND = cfg_band; attached = PART_ANTENNA;
     custom_reboot();

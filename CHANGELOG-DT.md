@@ -33,6 +33,16 @@
   stay the accurate ones and are still chosen wherever they cover the range.
   Its place in memory stays a band's until you calibrate it. The Custom range
   screen now names the calibration a range will use, or says NO CAL.
+- **New: type any frequency in Antenna Check.** TARGET used to refuse a
+  frequency outside the band on screen ("Outside this band's sweep"). Now
+  Antenna Check goes there: to the band the frequency belongs to, or, when no
+  band has it, to a custom range 5% either side of it. With Everything
+  calibrated that is any frequency from 1.5 to 1000 MHz with nothing to
+  calibrate first.
+- **Calibrate shows what is done.** A range calibrated on this unit is listed
+  in green, and so is This band only when the band has a calibration of its
+  own. The note under the list says it for the highlighted row.
+- **Fixed: a typed 0 on the number pad was called "too high".**
 - **Fixed: a band list could name another calibration than the one the band
   was measured with.** A band is swept half a band wider than its edges, and
   the list looked at the edges only.
