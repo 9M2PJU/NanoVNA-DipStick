@@ -95,7 +95,8 @@ REGION_ALIAS("HEAP_RAM", ram0);
      0x08023800  18 KB, NEVER WRITTEN     the stock firmware's calibration slot 0, the factory
                                           calibration: at 0x08023800 on NanoVNA-D and nanovna.com
                                           1.2.50, at 0x08024000 on nanovna.com 1.2.27
-     0x08028000  part B (flash1, 22 KB)   constant data only: DipStick's three largest fonts
+     0x08028000  part B (flash1, 22 KB)   constant data only: four of DipStick's fonts (huge,
+                                          big, title and the key font)
      0x0802D800  flash7                   DipStick's calibration slots, saved results, settings
 
    The layout and the linker rule below are KJ5HST's (issue #147), tried on his H4.
@@ -115,7 +116,7 @@ SECTIONS
     {
         __dt_partb_start = .;
         KEEP(*(.dt_partb_head))
-        *dt_fonts.o(.rodata.dt_font_huge* .rodata.dt_font_big* .rodata.dt_font_title*)
+        *dt_fonts.o(.rodata.dt_font_huge* .rodata.dt_font_big* .rodata.dt_font_title* .rodata.dt_font_bodyb*)
         . = ALIGN(4);
         KEEP(*(.dt_partb_tail))
         __dt_partb_end = .;

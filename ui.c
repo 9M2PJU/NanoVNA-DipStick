@@ -761,7 +761,7 @@ void ui_enter_dfu(void) {
 
 #ifdef __DT_PART_B__
 // The H4 firmware is in two parts, with the stock firmware's first calibration slot between
-// them (NANOVNA_STM32_F303/STM32F303xC.ld). Part B holds DipStick's three largest fonts. It
+// them (NANOVNA_STM32_F303/STM32F303xC.ld). Part B holds four of DipStick's fonts. It
 // starts and ends with a mark that carries this build's number. The end mark is the last thing
 // an installer writes, so the two together show that all of part B is there and that it belongs
 // to this part A. Without them nothing may be drawn from part B: say so with the stock font,

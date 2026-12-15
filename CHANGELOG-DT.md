@@ -4,8 +4,8 @@
 - **The firmware is in two parts, to make room.** DT-1.17 had 20 bytes to
   spare below the place where the stock firmware keeps its factory
   calibration. The file now goes around it: part A as before, the factory
-  calibration left alone, and part B above it with DipStick's three largest
-  fonts. That frees about 19 KB for fixes and features. The layout is
+  calibration left alone, and part B above it with four of DipStick's fonts.
+  That frees about 22 KB for fixes and features. The layout is
   KJ5HST's, from issue #147, first tried on his H4.
 - **The H4 file is a `.dfu` or a `.hex`, not a `.bin`.** A `.bin` of both parts
   would carry zeros across the factory calibration and erase it. With
