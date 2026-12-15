@@ -294,6 +294,7 @@ static void dt_go(uint8_t view, uint8_t sel) {
   U.vf_edit = 0;
   U.about_taps = 0;
   U.cal_armed = 0;
+  U.sd_armed = 0; U.dfu_armed = 0;                 // Settings: "press again" does not outlive the screen
   U.view = view;
   U.sel = sel;
   U.dirty = true;

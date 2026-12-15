@@ -1239,6 +1239,13 @@ int main(int argc, char **argv) {
   push(); expect_view(V_ABOUT, -1); shot("about");
   push(); expect_view(V_SETTINGS, S_ABOUT);
   long_push(); expect_view(V_MENU, M_SETTINGS);
+  { static const struct { uint8_t row; const char *rest; } arm[] = {{S_RESTORE, "replaces slots"}, {S_DFU, "DFU mode"}};   // issue #228
+    for (int i = 0; i < 2; i++) {
+      dt_go(V_SETTINGS, arm[i].row); push(); dt_build_model(); expect("first press asks", !strcmp(M.items[arm[i].row].value, "press again"));
+      long_push(); expect_view(V_MENU, M_SETTINGS); push(); expect_view(V_SETTINGS, 0); dt_build_model();
+      expect("leaving Settings disarms it", !strcmp(M.items[arm[i].row].value, arm[i].rest) && !U.sd_armed && !U.dfu_armed);
+      long_push(); expect_view(V_MENU, M_SETTINGS);
+    } }
 
   printf("11. Charts (DipStick's own, portrait)\n");
   attached = PART_ANTENNA; dt_select_band(5); dt_band = 5;
