@@ -736,6 +736,12 @@ int main(int argc, char **argv) {
     dt_go(V_CABLE, 0); dt_build_model(); expect("Cable Check: STARTER", M.cal == 2);
     dt_band = band0; }
   dt_go(V_MENU, M_CAL);
+  printf("1b. BACK on the main menu before any band is chosen: the band list, as Antenna Check\n");
+  expect("no band chosen yet", dt_band < 0);
+  keyl("BACK"); expect_view(V_GROUPS, 0);
+  keyl("MENU"); expect_view(V_MENU, 0);
+  long_push(); expect_view(V_GROUPS, 0);                    // holding the push is BACK too
+  keyl("MENU"); dt_go(V_MENU, M_CAL);
 
   printf("2. Calibrate HF ALL with the jog, including a wrong part\n");
   push(); expect_view(V_CAL_SETUP, 0); shot("cal_setup");

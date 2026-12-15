@@ -1514,8 +1514,9 @@ static void dt_open_check(void);
 static void dt_back(void) {
   switch (U.view) {
     // Through dt_open_check(): Calibrate (or a band sent there for want of one) leaves another
-    // range swept, and Antenna Check must not show it under this band's name
-    case V_MENU:      if (dt_band >= 0) dt_open_check(); break;
+    // range swept, and Antenna Check must not show it under this band's name. With no band
+    // chosen yet (a first start), the band list, as Antenna Check in this menu opens
+    case V_MENU:      if (dt_band >= 0) dt_open_check(); else dt_go(V_GROUPS, 0); break;
     case V_CHECK:     dt_go(V_MENU, M_CHECK); break;
     case V_MULTI:     dt_go(V_MENU, M_MULTI); break;
     case V_GROUPS:    dt_go(dt_band >= 0 ? V_CHECK : V_MENU, 0); break;
