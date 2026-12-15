@@ -291,6 +291,16 @@ static THD_FUNCTION(Thread1, arg)
       shell_function = 0;
       osalThreadDequeueNextI(&shell_thread, MSG_OK);
     }
+#ifdef __DT_UI__
+    // A PC program's `scan` leaves sweeping paused on its own frequencies, and only `resume`
+    // starts it again: NanoVNA-Saver sends that only after a sweep of several segments. The
+    // DT screens have no RESUME key and would wait for a sweep that never comes, so a key or
+    // a touch (a remote `touch` too) does what cmd_resume does. `scan` raises only OP_CONSOLE
+    if ((operation_requested & (OP_LEVER|OP_TOUCH)) && !(sweep_mode & SWEEP_ENABLE) && dt_ui_active()) {
+      update_frequencies();
+      sweep_mode|= SWEEP_ENABLE;
+    }
+#endif
     // Process UI inputs
     sweep_mode|= SWEEP_UI_MODE;
     ui_process();
