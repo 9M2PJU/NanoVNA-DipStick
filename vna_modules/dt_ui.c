@@ -161,9 +161,26 @@ static const dt_calrange_t dt_cal_ranges[] = {
 };
 #define DT_CAL_PRESETS 4
 #define DT_CAL_BAND_SLOT (SAVEAREA_MAX - 1)   // "This band only" (5 slots on the SAA-2N)
+#elif defined(DT_CAL_EVERYTHING)
+  // DT-2.0: one rough calibration for the whole of 1.5 to 1000 MHz. dt_find_cal_slot() takes the narrowest
+  // calibration that covers a range, so this one is used only where none of the others reaches:
+  // between HF and VHF/UHF, between VHF/UHF and LoRa, and for any custom range. 201 points over
+  // 1 GHz are 5 MHz apart (HF ALL: 0.15 MHz), which is why the accurate ranges are not stretched
+  // to meet instead. It has slot 3, which is a band's slot until this is calibrated.
+  {"EVERYTHING", "1.5\x83" "1000 MHz", 1500000, 1000000000, 3},
+};
+#define DT_CAL_PRESETS 4
+#define DT_CAL_WIDE    3                       // the accurate ranges, HF ALL to LoRa/33cm
+#define DT_CAL_SEL_BAND DT_CAL_PRESETS         // the This band only row in Calibrate
+#define DT_CAL_EXACT(range) ((range) >= DT_CAL_WIDE)   // Everything, like This band only, replaces whatever its slot holds
 #else
 };
 #define DT_CAL_PRESETS 3
+#endif
+#ifndef DT_CAL_WIDE
+#define DT_CAL_WIDE    DT_CAL_PRESETS          // every preset is an accurate range
+#define DT_CAL_SEL_BAND 3
+#define DT_CAL_EXACT(range) ((range) == DT_CAL_PRESETS)
 #endif
 
 static const struct { const char *name, *span; uint8_t first, count; } dt_groups[] = {
@@ -567,6 +584,7 @@ static const char *dt_help_text(uint8_t view) {
   case V_CUSTOM:   return "#CUSTOM RANGE\nA band of your own, for a frequency that is not in the lists. Tap Start and End to type them, then Use this range.\n"
                           "Antenna Check, the charts and Tune Mode then work on it, and the sweep shows exactly what you typed.\n"
                           "#CALIBRATION\nIt uses a calibration that covers the whole range. If none does, Calibrate opens, with This band only for just this range.\n"
+                          "Or calibrate Everything once: any range from 1.5 to 1000 MHz then opens without that, with rough readings.\n"
                           "One range is kept, also when the unit is off. In Antenna Check the arrows step to the amateur band above or below it.";
 #endif
   case V_SETTINGS: return "#SETTINGS\nReference 75 " OHM " is for TV coax and 75 " OHM " antennas: SWR and the Smith chart are worked out against 75 " OHM ". Calibrate with your normal 50 " OHM " LOAD as usual.\n"
@@ -750,6 +768,11 @@ static void dt_build_model(void) {
     M.n_items = DT_CAL_PRESETS;
     if (dt_band >= 0) { M.items[DT_CAL_PRESETS].label = "This band only"; M.items[DT_CAL_PRESETS].value = dt_bands[dt_band].name; M.n_items = DT_CAL_PRESETS + 1; }
     M.note = "You need the OPEN, SHORT and LOAD from the kit. Takes about a minute, and every band in the range is then ready to measure.";
+#ifdef DT_CAL_EVERYTHING
+    M.items[DT_CAL_WIDE].label = "Everything";
+    if (U.sel == DT_CAL_WIDE)
+      M.note = "One rough calibration from 1.5 to 1000 MHz. DipStick uses it only where none of the others reaches, so custom ranges open without calibrating.";
+#endif
     if (U.cal_armed) {                             // dt_cal_start(): another band uses the calibration it would replace
       M.items[U.sel].value = "press again"; M.items[U.sel].value_warn = 1;
       M.note = dt_cal_warn;
@@ -790,6 +813,9 @@ static void dt_build_model(void) {
       *p = 0;
       M.cal_bands = span;
     } else M.cal_bands = "-";
+#ifdef DT_CAL_EVERYTHING
+    if (U.cal_range == DT_CAL_WIDE) { M.cal_rough = 1; M.cal_band_n = 0; M.cal_bands = "any, roughly"; }
+#endif
     M.key_wide_last = 1;
     dt_set_keys("MENU", "REDO", "ANTENNA CHECK", NULL);
     break;
@@ -1012,8 +1038,14 @@ static void dt_build_model(void) {
     M.items[0].label = "Start"; M.items[1].label = "End"; M.items[2].label = "Use this range";
     if (U.cu_lo) { strcpy(dt_fmt_mhz3(lo, U.cu_lo), " MHz"); M.items[0].value = lo; } else M.items[0].value = "not set";
     if (U.cu_hi) { strcpy(dt_fmt_mhz3(hi, U.cu_hi), " MHz"); M.items[1].value = hi; } else M.items[1].value = "not set";
-    M.items[2].value = U.cu_err ? "check the range" : "Antenna Check";
-    M.items[2].value_warn = U.cu_err != 0;
+    // What the range will be measured with, as the band lists say it: a calibration's name, or NO CAL
+    // (Use this range then opens Calibrate). Nothing while the range is not a range yet.
+    if (U.cu_err) { M.items[2].value = "check the range"; M.items[2].value_warn = 1; }
+    else if (U.cu_lo && U.cu_hi > U.cu_lo) {
+      int sl = dt_cal_slot_for(U.cu_lo, U.cu_hi);
+      M.items[2].value = sl >= 0 ? dt_slot_name(sl) : "NO CAL";
+      M.items[2].value_warn = sl < 0;
+    }
     M.n_items = 3;
     M.note = notes[U.cu_err < 4 ? U.cu_err : 0];
     dt_set_keys("BACK", "UP", "DOWN", "SELECT");
@@ -1311,6 +1343,7 @@ static uint8_t dt_cal_check(uint8_t step) {
 // it covers its whole range (a calibration made here always does). Calibrating that preset asks
 // first (dt_cal_start). Last, a band calibration made here, the old fixed slot first.
 _Static_assert(SAVEAREA_MAX > DT_CAL_PRESETS, "a slot for This band only");
+// (DT_CAL_WIDE below: the accurate ranges' slots. It is DT_CAL_PRESETS except with Everything.)
 static bool dt_cal_brought(const properties_t *p) { return p->_reserved == DT_CAL_IMPORTED || p->_reserved == DT_CAL_FROM_SD; }
 static int dt_band_only_slot(freq_t lo, freq_t hi) {
   int free_id = -1, starter = -1, brought = -1, unused = -1, own = -1;
@@ -1319,15 +1352,21 @@ static int dt_band_only_slot(freq_t lo, freq_t hi) {
     const properties_t *p = get_properties(id);
     bool cal = p && (p->_cal_status & CALSTAT_APPLY);
     if (cal && p->_cal_frequency0 == lo && p->_cal_frequency1 == hi) return id;
-    if (id < DT_CAL_PRESETS) {
+    if (id < DT_CAL_WIDE) {
       if (unused < 0 && cal && dt_cal_brought(p) && dt_cal_slot_for(p->_cal_frequency0, p->_cal_frequency1) != id) unused = id;
       continue;
     }
+#ifdef DT_CAL_EVERYTHING
+    // Everything's slot is a band's slot until Everything is calibrated: nobody who does not use
+    // it loses a slot to it. Once it is there, no band calibration takes its place.
+    if (id == dt_cal_ranges[DT_CAL_WIDE].slot && cal && p->_cal_frequency0 == dt_cal_ranges[DT_CAL_WIDE].lo &&
+        p->_cal_frequency1 == dt_cal_ranges[DT_CAL_WIDE].hi) continue;
+#endif
     if (!cal) { if (free_id < 0) free_id = id; continue; }
     freq_t w = p->_cal_frequency1 - p->_cal_frequency0;
     if (p->_reserved == DT_CAL_STARTER) { if (starter < 0) starter = id; }
     else if (dt_cal_brought(p)) { if (brought < 0 || w < span) { brought = id; span = w; } }
-    else if (own < 0 || id == DT_CAL_PRESETS + (dt_band & 3)) own = id;
+    else if (own < 0 || id == DT_CAL_WIDE + (dt_band & 3)) own = id;
   }
   return free_id >= 0 ? free_id : starter >= 0 ? starter : brought >= 0 ? brought : unused >= 0 ? unused : own;
 }
@@ -1369,8 +1408,11 @@ static void dt_cal_start(uint8_t range) {
 #endif
     }
     const properties_t *p = get_properties(s);   // a slot without CALSTAT_APPLY is no band's: n stays 0
-    if (p && (range == DT_CAL_PRESETS ? p->_cal_frequency0 != lo || p->_cal_frequency1 != hi
-                                      : p->_reserved == 0 && (p->_cal_frequency0 < lo || p->_cal_frequency1 > hi))) {
+#ifdef DT_CAL_EVERYTHING
+    if (p && range == DT_CAL_WIDE && p->_reserved == DT_CAL_STARTER) p = NULL;   // Everything over a starter in its slot: no question
+#endif
+    if (p && (DT_CAL_EXACT(range) ? p->_cal_frequency0 != lo || p->_cal_frequency1 != hi
+                                  : p->_reserved == 0 && (p->_cal_frequency0 < lo || p->_cal_frequency1 > hi))) {
       int n = 0, first = 0, skip = range < DT_CAL_PRESETS ? -1 : dt_band;   // a preset is no band's
       for (int b = 0; b < DT_BANDS_ALL; b++)       // (the custom range counts as a band here)
         if (b != skip && dt_band_cal_slot(b) == s && !n++) first = b;
@@ -1752,8 +1794,8 @@ static void dt_open_band(int b) {
   U.cmp_seq = 0;
   if (dt_band_cal_slot(b) < 0) {                   // no calibration covers it: calibrate first
     dt_band = b;
-    int sel = 3;
-    for (int i = 0; i < DT_CAL_PRESETS; i++)
+    int sel = DT_CAL_SEL_BAND;
+    for (int i = 0; i < DT_CAL_WIDE; i++)
       if (dt_band_lo(b) >= dt_cal_ranges[i].lo && dt_band_hi(b) <= dt_cal_ranges[i].hi) { sel = i; break; }
     dt_go(V_CAL_SETUP, sel);
   } else {
@@ -2210,8 +2252,8 @@ static void dt_key(int k) {
     if (k == 3) dt_band_step(1);
     if (k == 4) {
       if (!dt_cal_ok()) {                           // CAL: calibrate this band's range
-        int sel = dt_band >= 0 ? 3 : 0;
-        for (int i = 0; dt_band >= 0 && i < DT_CAL_PRESETS; i++)
+        int sel = dt_band >= 0 ? DT_CAL_SEL_BAND : 0;
+        for (int i = 0; dt_band >= 0 && i < DT_CAL_WIDE; i++)
           if (dt_band_lo(dt_band) >= dt_cal_ranges[i].lo && dt_band_hi(dt_band) <= dt_cal_ranges[i].hi) { sel = i; break; }
         dt_go(V_CAL_SETUP, sel);
       } else {                                      // SAVE, then show it in the list

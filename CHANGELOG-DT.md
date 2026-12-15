@@ -25,6 +25,17 @@
   typed. It uses a calibration that covers the range, or its own from This band
   only. One range is kept, also when the unit is off, and results saved on it
   show as Custom. From issue #119; it also answers #226, #243 and #251.
+- **New: Everything, a fourth range in Calibrate.** One calibration over 1.5 to
+  1000 MHz. DipStick uses it only where no other calibration reaches: between
+  HF and VHF/UHF, between VHF/UHF and LoRa, and for a custom range anywhere
+  in it, which then opens without calibrating first. It is rough, with its
+  points 5 MHz apart, so HF all bands, VHF/UHF, LoRa/33cm and This band only
+  stay the accurate ones and are still chosen wherever they cover the range.
+  Its place in memory stays a band's until you calibrate it. The Custom range
+  screen now names the calibration a range will use, or says NO CAL.
+- **Fixed: a band list could name another calibration than the one the band
+  was measured with.** A band is swept half a band wider than its edges, and
+  the list looked at the edges only.
 - **Fixed: with nothing connected, Antenna Check flickered between "No load"
   and HIGH** on a calibration that was not perfect (issue #170). It says No
   load when most of the sweep reflects everything. KJ5HST's fix.

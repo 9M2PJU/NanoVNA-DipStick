@@ -6,6 +6,13 @@
 #pragma once
 #include "dt_gfx.h"
 
+// DipStick 2.0 features that are on the H4 only so far. The ports (DT_V2: the NanoVNA-F V2, V3,
+// NanoVNA-F and V2_2 builds) are built without them, so their files stay as they are until each
+// has been tried on its own hardware.
+#ifndef DT_V2
+#define DT_CAL_EVERYTHING     // a fourth range in Calibrate: one rough calibration over 1.5 to 1000 MHz
+#endif
+
 typedef struct {
   const char *name;
   dt_color_t bg, panel, text, strong, muted, para, border, rule, accent, accent_text,
@@ -143,6 +150,9 @@ typedef struct {
   const char *cal_bands;       // e.g. "160m - 10m"
   const char *cal_band_list[12];
   uint8_t cal_band_n;
+#ifdef DT_CAL_EVERYTHING
+  uint8_t cal_rough;           // the calibration just saved is Everything: used only where no other reaches
+#endif
   // about
   const char *version;
 } dt_model_t;

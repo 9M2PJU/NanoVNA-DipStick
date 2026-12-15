@@ -605,7 +605,14 @@ float dt_coaxtest_z0(dt_cable_t *c) {
 int dt_band_cal_slot(int b) {
   if (b < 0 || b >= DT_BANDS_ALL) return -1;
 #ifdef DT_CUSTOM_RANGE
-  if (b == DT_BAND_CUSTOM && dt_custom_hi <= dt_custom_lo) return -1;   // none set
+  if (b == DT_BAND_CUSTOM) return dt_custom_hi > dt_custom_lo ? dt_find_cal_slot(dt_custom_lo, dt_custom_hi) : -1;
+  // What dt_select_band() loads: a calibration that covers the whole view, half a band each side,
+  // before one that covers the band alone. Without this the lists could name another calibration
+  // than the one a band is measured with: one made for a custom range can cover a band's own edges
+  // and not its view.
+  { freq_t lo = dt_band_lo(b), hi = dt_band_hi(b), margin = (hi - lo) / 2;
+    int slot = dt_find_cal_slot(lo - margin, hi + margin);
+    if (slot >= 0) return slot; }
 #endif
   return dt_find_cal_slot(dt_band_lo(b), dt_band_hi(b));
 }

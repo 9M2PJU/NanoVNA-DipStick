@@ -711,6 +711,28 @@ static int dt_sim_fv2(void) {
 }
 #endif
 
+#ifdef DT_CAL_EVERYTHING
+// Calibrate > This band only for band b, through the three steps (START again if it asks first)
+static void band_only_cal(int b) {
+  dt_select_band(b); dt_band = (int8_t)b; dt_go(V_CAL_SETUP, 0); dt_build_model();
+  dt_go(V_CAL_SETUP, M.n_items - 1); dt_select();
+  if (U.view == V_CAL_SETUP) dt_select();
+  attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push(); attached = PART_ANTENNA;
+}
+// The slot holding band b's own calibration (its view range exactly), or -1
+static int band_own_slot(int b) {
+  freq_t lo, hi; dt_view_range(b, &lo, &hi);
+  for (int i = 0; i < SAVEAREA_MAX; i++) if (slot_used[i] && slots[i]._cal_frequency0 == lo && slots[i]._cal_frequency1 == hi) return i;
+  return -1;
+}
+// A preset range through the three steps (START again if it asks first)
+static void preset_cal(int range) {
+  dt_band = -1; dt_go(V_CAL_SETUP, range); dt_select();
+  if (U.view == V_CAL_SETUP) dt_select();
+  attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push(); attached = PART_ANTENNA;
+}
+#endif
+
 #ifdef DT_CUSTOM_RANGE
 // BANDS > Custom range, then its start and its end typed in MHz. Ends on the Custom range screen.
 static void custom_type(const char *lo_mhz, const char *hi_mhz) {
@@ -1177,7 +1199,7 @@ int main(int argc, char **argv) {
   dt_go(V_GROUPS, 3); push(); for (int i = 0; i < 4; i++) jog(1);
   expect_view(V_BANDS, 4); push(); expect("CB opens with the HF ALL calibration", U.view == V_CHECK && dt_band == 23 && cal_frequency0 == 1500000);
   dt_go(V_GROUPS, 1); push(); for (int i = 0; i < 5; i++) jog(1);
-  expect_view(V_BANDS, 5); push(); expect("23cm has no preset cal: goes to This band only", U.view == V_CAL_SETUP && U.sel == 3);
+  expect_view(V_BANDS, 5); push(); expect("23cm has no preset cal: goes to This band only", U.view == V_CAL_SETUP && U.sel == DT_CAL_SEL_BAND);
   push(); expect("23cm cal sweeps 1210-1330 MHz", frequency0 == 1210000000U && frequency1 == 1330000000U);
   attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
   expect("23cm calibrated into a band slot", U.view == V_CAL_DONE && dt_band_cal_slot(15) >= 3);
@@ -1342,8 +1364,15 @@ int main(int argc, char **argv) {
     slot_used[0] = false;
     expect("and is used when it is the only one that covers the band", dt_band_cal_slot(3) == 6);
     slots[0] = keep0; slots[0]._reserved = 0; slots[0]._cal_status |= CALSTAT_APPLY; slots[0]._cal_frequency0 = 1500000; slots[0]._cal_frequency1 = 31000000; slot_used[0] = true;
-    slots[6]._reserved = 0; slots[6]._cal_frequency0 = 6900000; slots[6]._cal_frequency1 = 7400000;
+    slots[6]._reserved = 0; dt_view_range(3, &slots[6]._cal_frequency0, &slots[6]._cal_frequency1);   // what This band only calibrates: the band as it is swept
     expect("a This-band-only calibration made here still beats HF ALL", dt_band_cal_slot(3) == 6 && dt_band_cal_slot(5) == 0);
+#ifdef DT_CUSTOM_RANGE
+    slots[6]._cal_frequency0 = dt_band_lo(3); slots[6]._cal_frequency1 = dt_band_hi(3);
+    expect("one that covers 40m's edges and not the half band each side: 40m is swept with HF ALL, and the list names HF ALL",
+           dt_band_cal_slot(3) == 0 && dt_select_band(3) == 0);
+    slot_used[0] = false;
+    expect("...and when it is the only one, it is used", dt_band_cal_slot(3) == 6 && dt_select_band(3) == 6);
+#endif
     slots[0] = keep0; slot_used[0] = used0; }
   slot_used[6] = false;
 
@@ -2004,7 +2033,7 @@ int main(int argc, char **argv) {
     push(); expect_view(V_CUSTOM, 0);
     dt_build_model();
     expect("Custom range: Start, End, Use this range", M.n_items == 3 && !strcmp(M.title, "CUSTOM RANGE") && !strcmp(M.items[0].label, "Start") && !strcmp(M.items[1].label, "End") && !strcmp(M.items[2].label, "Use this range"));
-    expect("nothing typed yet", !strcmp(M.items[0].value, "not set") && !strcmp(M.items[1].value, "not set") && M.note && strstr(M.note, "Type where the sweep starts"));
+    expect("nothing typed yet", !strcmp(M.items[0].value, "not set") && !strcmp(M.items[1].value, "not set") && !M.items[2].value && M.note && strstr(M.note, "Type where the sweep starts"));
     expect("it has a help page", M.help);
     shot("custom_unset");
 
@@ -2032,6 +2061,7 @@ int main(int argc, char **argv) {
     expect("5 kHz wide: refused as too narrow", U.view == V_CUSTOM && U.cu_err == 3 && strstr(M.note, "10 kHz or more") && !dt_custom_hi);
     row(1, list_row_h()); strcpy(U.kp, "14.5"); keyl("MHz"); dt_build_model();
     expect("typing a new end clears the message", U.view == V_CUSTOM && !U.cu_err && !strcmp(M.items[0].value, "13.500 MHz") && !strcmp(M.items[1].value, "14.500 MHz"));
+    expect("Use this range names the calibration it will measure with", M.items[2].value && !strcmp(M.items[2].value, "HF ALL") && !M.items[2].value_warn);
     expect("nothing is kept until it is used", !dt_custom_lo && !dt_custom_hi);
     shot("custom_typed");
 
@@ -2119,8 +2149,11 @@ int main(int argc, char **argv) {
       expect("...and deleting one keeps it", dt_saved_count() == DT_SAVED_MAX - 1 && dt_custom_lo == 13500000); }
 
     // A range no calibration covers: Calibrate, with This band only for exactly that range
-    custom_type("40", "41"); push(); dt_build_model();
-    expect("40 to 41 MHz sits between HF and VHF/UHF: Calibrate opens on This band only", U.view == V_CAL_SETUP && U.sel == DT_CAL_PRESETS && dt_band == DT_BAND_CUSTOM);
+    custom_type("40", "41"); dt_build_model();
+    expect("40 to 41 MHz sits between HF and VHF/UHF: Use this range says NO CAL", M.items[2].value && !strcmp(M.items[2].value, "NO CAL") && M.items[2].value_warn);
+    dt_render(); shot("custom_no_cal");
+    push(); dt_build_model();
+    expect("...and opens Calibrate on This band only", U.view == V_CAL_SETUP && U.sel == DT_CAL_PRESETS && dt_band == DT_BAND_CUSTOM);
     expect("...which names it Custom", M.n_items == DT_CAL_PRESETS + 1 && !strcmp(M.items[DT_CAL_PRESETS].value, "Custom"));
     shot("custom_cal_setup");
     push(); expect("START begins the steps", U.view == V_CAL_STEP && !strcmp(dt_cal_name, "Custom"));
@@ -2129,7 +2162,7 @@ int main(int argc, char **argv) {
     dt_build_model();
     { int sl = dt_band_cal_slot(DT_BAND_CUSTOM);
       snprintf(b, sizeof b, "saved in a band slot (slot %d), HF ALL and VHF/UHF kept", sl);
-      expect(b, U.view == V_CAL_DONE && sl >= DT_CAL_PRESETS && slots[sl]._cal_frequency0 == 40000000 && slots[sl]._cal_frequency1 == 41000000 &&
+      expect(b, U.view == V_CAL_DONE && sl >= DT_CAL_WIDE && slots[sl]._cal_frequency0 == 40000000 && slots[sl]._cal_frequency1 == 41000000 &&
                 slots[0]._cal_frequency1 == 31000000 && slots[1]._cal_frequency0 == 45000000); }
     expect("the done screen lists Custom as ready", M.cal_band_n == 1 && !strcmp(M.cal_band_list[0], "Custom") && M.cal_bands && !strcmp(M.cal_bands, "Custom") && !dt_gfx_overflow());
     shot("custom_cal_done");
@@ -2192,6 +2225,115 @@ int main(int argc, char **argv) {
     dt_render(); shot("help_custom");                             // (here, not in help_pages(): the screenshots before this keep their numbers)
     expect("help page for CUSTOM: all of it shows", !dt_gfx_overflow() && !dt_help_clipped);
     keyl("BACK"); expect("help and back", U.view == V_CUSTOM);
+
+    memcpy(slots, keep, sizeof keep); memcpy(slot_used, used, sizeof used); memcpy(fake_flash, page, sizeof page);
+    DT_CFG_BAND = cfg_band; attached = PART_ANTENNA;
+    custom_reboot();
+  }
+#endif
+
+#ifdef DT_CAL_EVERYTHING
+  printf("22. Everything: one rough calibration for any frequency (DT-2.0)\n");
+  { properties_t keep[SAVEAREA_MAX]; bool used[SAVEAREA_MAX]; uint16_t page[DT_RESULTS_SIZE / 2]; char b[200];
+    uint8_t cfg_band = DT_CFG_BAND;
+    memcpy(keep, slots, sizeof keep); memcpy(used, slot_used, sizeof used); memcpy(page, fake_flash, sizeof page);
+    for (int i = 0; i < SAVEAREA_MAX; i++) slot_used[i] = false;
+    memset(fake_flash, 0xFF, sizeof fake_flash);
+    preset_cal(0); preset_cal(1);
+    custom_reboot();
+    expect("a unit with HF ALL and VHF/UHF calibrated here, the LoRa starter, and nothing else", slot_used[0] && slot_used[1] && slot_used[2] && slots[2]._reserved == DT_CAL_STARTER && !slot_used[3] && !dt_custom_hi);
+
+    // The row
+    dt_band = -1; dt_go(V_CAL_SETUP, 0); dt_build_model();
+    expect("Calibrate lists Everything under the three ranges", M.n_items == 4 && !strcmp(M.items[3].label, "Everything") && !strcmp(M.items[3].value, "1.5\x83" "1000 MHz"));
+    jog(1); jog(1); jog(1); dt_build_model();
+    expect("its note says what it is for", U.sel == 3 && M.note && strstr(M.note, "rough") && strstr(M.note, "custom ranges") && !dt_gfx_overflow());
+    dt_render(); shot("cal_setup_everything");
+
+    // Until it is calibrated its slot is a band's slot: four band calibrations still fit
+    { static const int8_t bands[] = {3, 5, 10, 12};               // 40m, 20m, 6m, 1.25m
+      int seen = 0;
+      for (int k = 0; k < 4; k++) { band_only_cal(bands[k]); seen |= 1 << band_own_slot(bands[k]); }
+      snprintf(b, sizeof b, "four This band only calibrations take the four band slots, 3 to 6 (slots used: %s%s%s%s)",
+               seen & 8 ? "3 " : "", seen & 16 ? "4 " : "", seen & 32 ? "5 " : "", seen & 64 ? "6" : "");
+      expect(b, seen == (8 | 16 | 32 | 64));
+      expect("each band is on its own", band_own_slot(3) >= 3 && band_own_slot(5) >= 3 && band_own_slot(10) >= 3 && band_own_slot(12) >= 3 &&
+                                       dt_band_cal_slot(3) == band_own_slot(3) && dt_band_cal_slot(12) == band_own_slot(12)); }
+
+    // Everything goes to slot 3 and asks before it takes it from the band that has it
+    { int owner = -1; static const int8_t bands[] = {3, 5, 10, 12};
+      for (int k = 0; k < 4; k++) if (band_own_slot(bands[k]) == 3) owner = bands[k];
+      dt_band = -1; dt_go(V_CAL_SETUP, 3); dt_select(); dt_build_model();
+      snprintf(b, sizeof b, "Everything asks before it replaces the band calibration in its slot: \"%s\"", M.note ? M.note : "-");
+      expect(b, owner >= 0 && U.view == V_CAL_SETUP && U.cal_armed && M.note && strstr(M.note, "Replaces what ") && strstr(M.note, dt_bands[owner].name));
+      dt_select();
+      expect("START again begins it, over the whole range", U.view == V_CAL_STEP && frequency0 == 1500000 && frequency1 == 1000000000 && !strcmp(dt_cal_name, "EVERYTHING"));
+      attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push(); attached = PART_ANTENNA;
+      dt_build_model();
+      expect("saved in slot 3", U.view == V_CAL_DONE && slot_used[3] && slots[3]._cal_frequency0 == 1500000 && slots[3]._cal_frequency1 == 1000000000 && slots[3]._reserved == 0);
+      expect("the done screen says it is the rough one, for any range", M.cal_rough && M.cal_band_n == 0 && !strcmp(M.cal_bands, "any, roughly") && !dt_gfx_overflow());
+      dt_render(); shot("cal_done_everything");
+      expect("HF ALL, VHF/UHF and the other three band calibrations are untouched", slots[0]._cal_frequency1 == 31000000 && slots[1]._cal_frequency0 == 45000000 &&
+             slot_used[4] && slot_used[5] && slot_used[6] && slots[4]._cal_frequency1 < 1000000000 && slots[5]._cal_frequency1 < 1000000000 && slots[6]._cal_frequency1 < 1000000000);
+      snprintf(b, sizeof b, "%s lost its own calibration and is measured with the next best (slot %d)", dt_bands[owner].name, dt_band_cal_slot(owner));
+      expect(b, band_own_slot(owner) < 0 && dt_band_cal_slot(owner) >= 0 && dt_band_cal_slot(owner) != band_own_slot(3)); }
+
+    // The narrowest calibration still wins: the accurate ones where they reach, Everything elsewhere
+    expect("20m is on its own calibration or HF ALL, not on Everything", dt_band_cal_slot(5) != 3);
+    expect("2m is on VHF/UHF", dt_band_cal_slot(11) == 1);
+    expect("LoRa 868 had only the starter, another unit's calibration: now it is on Everything, made on this one", dt_band_cal_slot(17) == 3);
+    expect("23cm is past 1 GHz: still none", dt_band_cal_slot(15) < 0);
+    dt_go(V_GROUPS, 2); push(); dt_build_model();
+    expect("the band list names it", U.view == V_BANDS && M.items[1].value && !strcmp(M.items[1].value, "EVERYTHING") && !M.items[1].value_warn && !dt_gfx_overflow());
+    dt_render(); shot("bands_on_everything");
+
+    // What it is for: custom ranges open without calibrating
+    custom_type("40", "45"); dt_build_model();
+    expect("40 to 45 MHz, between HF and VHF/UHF: Use this range says EVERYTHING", !strcmp(M.items[2].value, "EVERYTHING") && !M.items[2].value_warn);
+    dt_render(); shot("custom_on_everything");
+    push(); loop_once(); dt_build_model();
+    expect("...and it opens Antenna Check, calibrated, with nothing to do first", U.view == V_CHECK && dt_band == DT_BAND_CUSTOM && frequency0 == 40000000 && frequency1 == 45000000 && dt_cal_ok() && M.cal == 1);
+    custom_type("39", "46"); push(); loop_once();
+    expect("a wider one, 39 to 46 MHz: the same, no calibrating", U.view == V_CHECK && frequency0 == 39000000 && frequency1 == 46000000 && dt_cal_ok());
+    custom_type("600", "700"); push(); loop_once();
+    expect("600 to 700 MHz, between VHF/UHF and LoRa: the same", U.view == V_CHECK && dt_cal_ok() && dt_band_cal_slot(DT_BAND_CUSTOM) == 3);
+    custom_type("26", "28"); dt_build_model();
+    expect("26 to 28 MHz is inside HF ALL: Use this range says HF ALL", !strcmp(M.items[2].value, "HF ALL"));
+    push(); loop_once();
+    expect("...and HF ALL is what it is measured with", U.view == V_CHECK && dt_cal_ok() && dt_band_cal_slot(DT_BAND_CUSTOM) == 0 && cal_frequency1 == 31000000);
+    custom_type("30", "50"); push(); loop_once();
+    expect("30 to 50 MHz crosses from HF into VHF: one sweep on Everything", U.view == V_CHECK && dt_cal_ok() && cal_frequency0 == 1500000 && cal_frequency1 == 1000000000);
+    custom_type("1100", "1200"); dt_build_model();
+    expect("1100 to 1200 MHz is past it: NO CAL", !strcmp(M.items[2].value, "NO CAL") && M.items[2].value_warn);
+    push(); expect("...and Calibrate opens on This band only", U.view == V_CAL_SETUP && U.sel == DT_CAL_PRESETS);
+    keyl("MENU");
+
+    // With Everything in its slot, This band only keeps to the other three
+    band_only_cal(7); band_only_cal(8); band_only_cal(9); band_only_cal(13);     // 15m, 12m, 10m, 70cm
+    expect("four more band calibrations never take Everything's slot", slot_used[3] && slots[3]._cal_frequency0 == 1500000 && slots[3]._cal_frequency1 == 1000000000 &&
+           band_own_slot(13) >= 4);
+    dt_band = -1; dt_go(V_CAL_SETUP, 3); dt_select();
+    expect("Everything again starts at once", U.view == V_CAL_STEP && !U.cal_armed); keyl("BACK"); keyl("MENU");
+
+    // A band nothing reaches is still sent to This band only, and one inside a range to that range
+    dt_go(V_GROUPS, 1); push(); for (int i = 0; i < 5; i++) jog(1); push();
+    expect("23cm: Calibrate opens on This band only", U.view == V_CAL_SETUP && U.sel == DT_CAL_PRESETS && dt_band == 15);
+    keyl("MENU");
+
+    // The lists name the calibration a band is measured with. One made for a custom range can cover
+    // a band's own edges and not the half band each side that is swept with it.
+    custom_type("14", "14.35"); push(); loop_once(); band_only_cal(DT_BAND_CUSTOM);
+    { int own = band_own_slot(DT_BAND_CUSTOM), bad = -1;
+      expect("a custom range on 20m's own edges, calibrated with This band only", own >= 4 && slots[own]._cal_frequency0 == 14000000 && slots[own]._cal_frequency1 == 14350000);
+      expect("the custom range is measured with it", dt_band_cal_slot(DT_BAND_CUSTOM) == own && dt_select_band(DT_BAND_CUSTOM) == own);
+      for (int k = 0; k < DT_BANDS_ALL; k++) { int named = dt_band_cal_slot(k); if (named != dt_select_band(k) && bad < 0) bad = k; }
+      snprintf(b, sizeof b, "every band's list entry names the calibration that band is swept with%s%s", bad >= 0 ? ": not " : "", bad >= 0 ? dt_bands[bad].name : "");
+      expect(b, bad < 0);
+      expect("20m is swept half a band wider than that calibration: it is not measured with it, and its list entry does not name it",
+             dt_band_cal_slot(5) != own && dt_select_band(5) != own); }
+    keyl("MENU");
+    custom_reboot();
+    expect("after a power cycle Everything is still there", slot_used[3] && dt_band_cal_slot(17) == 3);
 
     memcpy(slots, keep, sizeof keep); memcpy(slot_used, used, sizeof used); memcpy(fake_flash, page, sizeof page);
     DT_CFG_BAND = cfg_band; attached = PART_ANTENNA;
