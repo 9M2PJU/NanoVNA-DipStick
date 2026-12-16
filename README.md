@@ -1,16 +1,88 @@
-# Dude Tested and Friends firmware for the NanoVNA-H4
+# DipStick: Dude Tested and Friends firmware for the NanoVNA
+
+DipStick makes a NanoVNA easy to use: hold it with the connectors on top, pick
+a band, and read one big number. It is free.
+
+## Start here
+
+### 1. Find your unit
+
+| Your unit | Does DipStick run on it? | What to do |
+|---|---|---|
+| **NanoVNA-H4** (4" screen) | **Yes** | [Install it on an H4](#install) |
+| **NanoVNA-H** (2.8" screen) | **Yes.** It is called DipStick Lite | [Install DipStick Lite](#dipstick-lite-for-the-28-nanovna-h) |
+| **NanoVNA-F V2** | Yes, but still experimental | [Read this first](#other-hardware-nanovna-f-v2-experimental) |
+| **NanoVNA-F V3** | Yes, but still experimental | [Read this first](NANOVNA_F_V2/README.md#nanovna-f-v3-experimental-build) |
+| **NanoVNA-F** (the original) or **DeepVNA 101** | Yes, but still experimental | [Read this first](#other-hardware-the-original-nanovna-f-experimental) |
+| **SAA-2N** (NanoVNA V2_2) | Yes, from another author | [Go to ukbodypilot's page](https://github.com/ukbodypilot/NanoVNA-V2-DipStick) |
+| **LiteVNA 64** | Not yet. It is being worked on | [Follow it here](../../issues/25) |
+| **NanoVNA-H4 PLUS** | Not yet | [Follow it here](../../issues/223) |
+| Anything else | No | |
+
+Not sure which one you have? The name is printed on the back of the unit, and
+it shows on the screen when you switch on. The
+[FAQ](FAQ.md#which-nanovna-do-i-need) has more.
+
+### 2. Install it
+
+On a Windows PC it is three steps, and it makes a backup first, so you can go
+back to what you had:
+
+1. Download the kit for your unit:
+   [the H4 kit](../../releases/download/DT-1.17/DipStick-H4-DT-1.17-Windows-kit.zip) or
+   [the 2.8" H kit](../../releases/download/lite-0.16/DipStick-Lite-0.16-Windows-kit.zip).
+2. Unzip the folder.
+3. Double-click `install.bat` and follow the screen.
+
+On a Mac or on Linux, follow [Install](#install). You do not need a GitHub
+account for any of this.
+
+### 3. Learn it
+
+- The manuals have a picture of every screen:
+  [H4](doc/DipStick-User-Manual.pdf),
+  [2.8" H](doc/DipStick-Lite-User-Manual.pdf),
+  [NanoVNA-F V2](doc/DipStick-FV2-User-Manual.pdf).
+- The videos are on [Dude Tested on YouTube](https://www.youtube.com/@DudeTested).
+- Quick answers are in the [FAQ](FAQ.md).
+
+### Stuck, or found a problem?
+
+Open [Issues](../../issues) and press the green "New issue" button. A form asks
+the questions for you. That part needs a free GitHub account. Please use it
+instead of YouTube comments or email: everything stays in one place, nothing
+gets forgotten, and others can see what is already reported or planned.
+
+DipStick is free software with no warranty. You install it at your own risk.
+
+## Want to help? You do not need to write code
+
+The project owns an H4, a 2.8" H and a NanoVNA-F V2 with a Rev.D board. Every
+other unit is tested only by its owners, which is why those move slower. Ten
+minutes with your unit helps more than anything else, and a report that
+everything works counts as much as a bug report.
+
+| If you own | This would help | Report it on |
+|---|---|---|
+| An H4 | Try [DT-2.0 test 6](../../releases/tag/DT-2.0-test6). Or try an SD card formatted exFAT on the [DT-1.17.1 test file](../../releases/tag/DT-1.17.1-test1) | [#147](../../issues/147), [#277](../../issues/277) |
+| A 2.8" H | Try [Lite 0.17 test 1](../../releases/tag/lite-0.17-test1) | [#218](../../issues/218) |
+| A NanoVNA-F V2 with a Rev.C or C3 board | Tell us your screen ID and run a test file | [#214](../../issues/214), [#240](../../issues/240) |
+| A NanoVNA-F V3 | Run [V0.2](../../releases/tag/fv3-0.2) and say what works | [#53](../../issues/53) |
+| An original NanoVNA-F or a DeepVNA 101 | Try [V0.2 test 5](../../releases/tag/f-0.2-test5), above all on hardware 3.1 with bootloader v2.0.1 | [#52](../../issues/52) |
+| A LiteVNA 64 | Say which hardware version you have. eriksalo's port is in review ([#150](../../pull/150)) | [#25](../../issues/25) |
+| An H4 PLUS | Say you would run a test file when there is one | [#223](../../issues/223) |
+
+How to report a test, in plain steps: [RELEASING.md](RELEASING.md).
+
+Built on [NanoVNA-D](https://github.com/DiSlord/NanoVNA-D) by DiSlord, which is
+based on the original [NanoVNA](https://github.com/ttrftech/NanoVNA) by edy555.
+
+## DipStick for the 4" NanoVNA-H4
 
 Turn a NanoVNA-H4 into an easy, handheld antenna analyzer: hold it with the
 ports on top, pick a band, read the SWR. Calibration walks you through it with
 an arrow pointing at the right connector.
 
-Built on [NanoVNA-D](https://github.com/DiSlord/NanoVNA-D) by DiSlord, which is
-based on the original [NanoVNA](https://github.com/ttrftech/NanoVNA) by edy555.
-
-**Bug reports and feature requests: please use
-[GitHub Issues](https://github.com/HamRadioDude/NanoVNA-DipStick/issues)**,
-not YouTube comments or email. Everything stays in one place, nothing gets
-forgotten, and others can see what's already reported or planned.
 From DT-1.0 every screen is DipStick's own; for the full stock NanoVNA-D
 screens, flash stock NanoVNA-D.
 
