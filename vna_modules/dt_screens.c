@@ -829,7 +829,13 @@ static void build_about(const dt_model_t *m) {
   dt_rect(18, 44, 60, 60, T->accent);
   dt_text(48, 60, &dt_font_big, T->on_accent, DT_CENTER, "DT");
   dt_text(92, 42, &dt_font_title, T->strong, DT_LEFT, "DipStick");
+#ifdef DT_V2
   dt_text(92, 73, &dt_font_smallb, T->accent_text, DT_LEFT, "Community built");    // for everyone who tests, reports and sends code
+#else
+  // The H4 draws nothing else in the bold small font, and the font is 3.2 KB: the regular one here
+  // gives that room back (found by ukbodypilot, #225). The ports can follow at their next release.
+  dt_text(92, 73, &dt_font_small, T->accent_text, DT_LEFT, "Community built");    // for everyone who tests, reports and sends code
+#endif
   dt_text(92, 87, &dt_font_body, T->text, DT_LEFT, "by Dude Tested and Friends");
   dt_text(92, 104, &dt_font_small, T->muted, DT_LEFT, m->version ? m->version : "");
   int y = 120;
