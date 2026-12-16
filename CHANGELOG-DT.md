@@ -127,6 +127,11 @@
   part). NanoVNA-Saver leaves the unit's sweep paused, and DipStick has no
   RESUME key. A key or a touch on the unit now starts sweeping again.
   KJ5HST's fix. The 2.8-inch H gets it with its next test build.
+- **Loss / Gain says so when a loss is past what the H4 can tell.** With
+  nothing between the ports it read 73 dB on 70cm, as if that were a
+  measurement. Past 60 dB the marker now reads "LOSS, AT LEAST 60 dB" and
+  the line under it "over 60 dB", as Filter Check already did. Reported by
+  KJ5HST.
 - **More room.** The key font moved to the second part, and About's
   "Community built" line uses the regular small font, which made the bold one
   unnecessary (found by ukbodypilot). About 8 KB are free in the first part

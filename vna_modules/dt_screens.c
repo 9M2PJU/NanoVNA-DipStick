@@ -1066,8 +1066,11 @@ static void s21_need(const dt_model_t *m, int y) {
 // is 0.0 dB of loss, not an amplifier.
 #define DB_GAIN 0.5f
 // "0.6 dB" for a loss of 0.6 dB (v = -0.6), or with its sign: "-0.6 dB", "+12 dB". One decimal under 10 dB.
+// A loss past 60 dB is "over 60 dB": more than the H4 can tell from nothing (with nothing between
+// the ports Loss / Gain read 73 dB on 70cm, KJ5HST, #147). With the sign, the caller says "under".
 static char *fmt_db(char *p, float v, bool sign) {
   if (v > 0 && v <= DB_GAIN) v = 0;
+  if (!sign && v < -60.0f) { p = cat(p, "over "); v = -60.0f; }
   float a = v < 0 ? -v : v;
   if (sign) p = cat(p, v < -0.05f ? MINUS : v > 0.05f ? "+" : "");
   p = dt_fmt_fixed(p, a, a < 9.95f ? 1 : 0);
@@ -1137,9 +1140,9 @@ static void build_chart(const dt_model_t *m) {
       char *p = dt_fmt_fixed(b1, m->mk_f / 1e6f, m->mk_f < 100000000U ? 4 : 3);
       cat(p, " MHz");
       dt_text(18, y + 22, &dt_font_title, T->strong, DT_LEFT, dt_strdup(b1));
-      bool gain = m->loss_mk > DB_GAIN;
-      dt_text(DT_W - 14, y + 6, &dt_font_small, T->muted, DT_RIGHT, gain ? "GAIN" : "LOSS");
-      fmt_db(b2, m->loss_mk, false);
+      bool gain = m->loss_mk > DB_GAIN, deep = m->loss_mk < -60.0f;   // deep: past what the H4 can tell from nothing
+      dt_text(DT_W - 14, y + 6, &dt_font_small, T->muted, DT_RIGHT, gain ? "GAIN" : deep ? "LOSS, AT LEAST" : "LOSS");
+      fmt_db(b2, deep ? -60.0f : m->loss_mk, false);  // in words above it: this font has no ">"
       dt_text(DT_W - 14, y + 22, &dt_font_title, gain || m->loss_mk >= -3.0f ? T->good : T->text, DT_RIGHT, dt_strdup(b2));
       p = cat(b1, m->loss_pk > DB_GAIN ? "Most gain " : "Least loss "); fmt_db(p, m->loss_pk, false);
       dt_text(18, y + 62, &dt_font_body, T->text, DT_LEFT, dt_strdup(b1));

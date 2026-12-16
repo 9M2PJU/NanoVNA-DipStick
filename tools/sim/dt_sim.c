@@ -472,6 +472,15 @@ static void shot(const char *name) {
   FILE *f = fopen(path, "wb"); fprintf(f, "P6 %d %d 255\n", SIM_DW, SIM_DH); fwrite(fb, 1, sizeof fb, f); fclose(f);
   { char gn[64]; snprintf(gn, sizeof gn, "%02d_%s", shot_n, name); golden_add(gn, fb, sizeof fb); }
 }
+// A fingerprint of the screen from column x0 to the right edge, rows y0 to y1, to tell whether
+// two renderings show the same there
+static uint32_t area_hash(int x0, int y0, int y1) {
+  uint32_t h = 2166136261u;
+  for (int y = y0; y < y1; y++)
+    for (int x = x0; x < SIM_DW; x++)
+      for (int c = 0; c < 3; c++) h = (h ^ fb[y][x][c]) * 16777619u;
+  return h;
+}
 // Pixels in screen rows y0 to y1 that are green: the "good" color (GOOD, a check mark, done)
 static int green_px(int y0, int y1) {
   int n = 0;
@@ -2773,6 +2782,17 @@ int main(int argc, char **argv) {
     snprintf(b, sizeof b, "an amplifier: a gain, read as one (%.1f dB)", M.loss_mk);
     expect(b, fabsf(M.loss_mk - 15.0f) < 0.05f && fabsf(M.loss_pk - 15.0f) < 0.05f);
     dt_render(); expect("it fits", !dt_gfx_overflow()); shot("loss_gain");
+    // Past 60 dB the H4 cannot tell a loss from nothing connected. Loss / Gain then says "LOSS, AT
+    // LEAST 60 dB", as Filter Check says "60 dB or more": the marker reads the same at 61 dB and
+    // at 75 dB, and differently at 59 dB. (KJ5HST, #147: 73 dB on 70cm with nothing connected.)
+    { uint32_t h75, h61, h59;
+      flat_db = -75; loop_once(); dt_build_model(); dt_render(); h75 = area_hash(160, DT_STATUS_H, DT_STATUS_H + 58);
+      snprintf(b, sizeof b, "a 75 dB loss is measured as one (%.1f dB at the marker)", M.loss_mk);
+      expect(b, fabsf(M.loss_mk + 75.0f) < 0.5f);
+      expect("it fits", !dt_gfx_overflow());
+      flat_db = -61; loop_once(); dt_build_model(); dt_render(); h61 = area_hash(160, DT_STATUS_H, DT_STATUS_H + 58);
+      flat_db = -59; loop_once(); dt_build_model(); dt_render(); h59 = area_hash(160, DT_STATUS_H, DT_STATUS_H + 58);
+      expect("the marker reads the same at 61 dB and at 75 dB (at least 60 dB), and 59 dB reads as itself", h75 == h61 && h59 != h61); }
     flat_db = -10; keyl("BACK");
 
     printf("29. Filter Check (DT-2.0)\n");
