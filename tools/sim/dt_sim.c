@@ -472,6 +472,14 @@ static void shot(const char *name) {
   FILE *f = fopen(path, "wb"); fprintf(f, "P6 %d %d 255\n", SIM_DW, SIM_DH); fwrite(fb, 1, sizeof fb, f); fclose(f);
   { char gn[64]; snprintf(gn, sizeof gn, "%02d_%s", shot_n, name); golden_add(gn, fb, sizeof fb); }
 }
+// Pixels in screen rows y0 to y1 that are green: the "good" color (GOOD, a check mark, done)
+static int green_px(int y0, int y1) {
+  int n = 0;
+  for (int y = y0; y < y1; y++)
+    for (int x = 0; x < SIM_DW; x++)
+      if (fb[y][x][1] > fb[y][x][0] + 60 && fb[y][x][1] > fb[y][x][2] + 60) n++;
+  return n;
+}
 static void expect(const char *what, int ok) { printf("  %s %s\n", ok ? "ok  " : "FAIL", what); if (!ok) fails++; }
 static void expect_view(int v, int sel) {
   char b[96]; snprintf(b, sizeof b, "view %s sel %d (got %s sel %d)", view_name[v], sel, view_name[U.view], U.sel);
@@ -2900,6 +2908,41 @@ int main(int argc, char **argv) {
     expect("HF all bands cleared: the built-in starter is back in its place, so HF still reads, roughly", slot_used[0] && slots[0]._reserved == DT_CAL_STARTER && !M.items[0].value_good &&
            dt_band_cal_slot(5) == 0 && dt_cal_ok() && M.cal == 2);
     keyl("MENU");
+    memcpy(slots, keep, sizeof keep); memcpy(slot_used, used, sizeof used); memcpy(fake_flash, page, sizeof page);
+    DT_CFG_BAND = cfg_band; attached = PART_ANTENNA;
+    custom_reboot();
+  }
+#endif
+#ifndef DT_V2
+  printf("34. A band with no calibration: a number, and no verdict on it (DT-2.0)\n");
+  // TrashHauler, #147: 23cm with nothing calibrated read "1.42 GOOD" in green. An uncalibrated
+  // reading can be low or high whatever the antenna is, so it is shown in gray, with NO CAL where
+  // the verdict (GOOD, OK, HIGH) would be.
+  { properties_t keep[SAVEAREA_MAX]; bool used[SAVEAREA_MAX]; uint16_t page[DT_RESULTS_SIZE / 2]; char b[200];
+    uint8_t cfg_band = DT_CFG_BAND;
+    double fr = res[0].fr, rr = res[0].rr, q = res[0].q; int n = n_res;
+    memcpy(keep, slots, sizeof keep); memcpy(used, slot_used, sizeof used); memcpy(page, fake_flash, sizeof page);
+    for (int i = 0; i < SAVEAREA_MAX; i++) slot_used[i] = false;
+    memset(fake_flash, 0xFF, sizeof fake_flash);
+    custom_reboot();                                       // the starters only: none of them reaches 23cm
+    n_res = 1; res[0].fr = 1268e6; res[0].rr = 68; res[0].q = 16;   // a good 23cm antenna
+    band_only_cal(15);
+    int own = band_own_slot(15);
+    keyl("MENU"); dt_open_band(15); loop_once(); loop_once(); dt_build_model(); dt_render();
+    snprintf(b, sizeof b, "23cm calibrated, a good antenna: %.2f, and a verdict in green (%d green pixels)", M.t_swr, green_px(DT_STATUS_H, DT_STATUS_H + 100));
+    expect(b, own >= 0 && U.view == V_CHECK && !M.uncal && M.t_swr < 1.5f && green_px(DT_STATUS_H, DT_STATUS_H + 100) > 50);
+    dt_go(V_MENU, M_CAL); push(); dt_go(V_CAL_SETUP, 4); keyl("CLEAR"); keyl("CLEAR"); loop_once();
+    expect("its calibration cleared: nothing covers 23cm now", !slot_used[own] && dt_band_cal_slot(15) < 0);
+    dt_go(V_CHECK, 0); loop_once(); loop_once(); dt_build_model(); dt_render();
+    snprintf(b, sizeof b, "Antenna Check there: still a low number (%.2f), nothing green beside it (%d green pixels), no stars", M.t_swr, green_px(DT_STATUS_H, DT_STATUS_H + 100));
+    expect(b, U.view == V_CHECK && dt_band == 15 && M.uncal && M.t_swr < 1.5f && !M.stars && green_px(DT_STATUS_H, DT_STATUS_H + 100) == 0);
+    expect("it fits", !dt_gfx_overflow()); shot("check_uncal_low");
+    keyl("MENU"); dt_go(V_MENU, M_TUNE); push(); loop_once(); loop_once(); dt_build_model(); dt_render();
+    snprintf(b, sizeof b, "Tune Mode there (%u Hz): not calibrated (%d), SWR %.2f, nothing green on it, the meter bar included (%d green pixels)", (unsigned)M.tune_f, M.uncal, M.swr, green_px(DT_STATUS_H, DT_KEYS_Y));
+    expect(b, U.view == V_TUNE && M.uncal && M.swr < 1.5f && green_px(DT_STATUS_H, DT_KEYS_Y) == 0);
+    expect("it fits", !dt_gfx_overflow()); shot("tune_uncal_low");
+    keyl("MENU");
+    n_res = n; res[0].fr = fr; res[0].rr = rr; res[0].q = q;
     memcpy(slots, keep, sizeof keep); memcpy(slot_used, used, sizeof used); memcpy(fake_flash, page, sizeof page);
     DT_CFG_BAND = cfg_band; attached = PART_ANTENNA;
     custom_reboot();

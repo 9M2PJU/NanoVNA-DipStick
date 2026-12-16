@@ -364,6 +364,16 @@ static int graph_x(const dt_model_t *m, uint32_t f) {
   return G_X + (int)((float)(f - m->f0) * G_W / (float)(m->f1 - m->f0));
 }
 
+// No calibration covers what is measured: Antenna Check and Tune Mode show the number in gray and
+// say NO CAL where the verdict (GOOD, OK, HIGH) would be, and Tune's meter bar is gray too. Such a
+// reading can be low or high whatever the antenna is (TrashHauler, #147: 23cm read "1.42 GOOD"
+// with nothing calibrated). The H4 for now; the other models keep their screens.
+#ifndef DT_V2
+#define DT_ROUGH(m) ((m)->uncal)
+#else
+#define DT_ROUGH(m) 0
+#endif
+
 static int graph_y(float swr) {
   if (!(swr < 4.0f)) swr = 4.0f;                    // scale 1..4
   if (swr < 1.0f) swr = 1.0f;
@@ -384,14 +394,15 @@ static void build_check(const dt_model_t *m) {
   } else {
     float ts = m->t_swr;                             // the big number: SWR where you'll operate
     if (ts < 9.995f) dt_fmt_fixed(b1, ts, 2); else strcpy(b1, "HI");
-    dt_text(14, y + 4, &dt_font_huge, T->strong, DT_LEFT, dt_strdup(b1));
+    dt_text(14, y + 4, &dt_font_huge, DT_ROUGH(m) ? T->muted : T->strong, DT_LEFT, dt_strdup(b1));
     const char *tag; dt_color_t tc;
-    if (m->flags & DTM_FLAT)   { tag = "FLAT"; tc = T->warn; }
+    if (DT_ROUGH(m))           { tag = "NO CAL"; tc = T->warn; }   // a number, but no verdict on it
+    else if (m->flags & DTM_FLAT) { tag = "FLAT"; tc = T->warn; }
     else if (ts <= 1.5f)       { tag = "GOOD"; tc = T->good; }
     else if (ts <= 2.0f)       { tag = "OK";   tc = T->text; }
     else                       { tag = "HIGH"; tc = T->warn; }
     dt_text(DT_W - 14, y + 26, &dt_font_big, tc, DT_RIGHT, tag);
-    dt_text(DT_W - 14, y + 56, &dt_font_small, T->muted, DT_RIGHT, m->ref_label ? m->ref_label :
+    dt_text(DT_W - 14, y + 56, &dt_font_small, T->muted, DT_RIGHT, DT_ROUGH(m) ? "rough reading" : m->ref_label ? m->ref_label :
             ts <= 1.5f ? "under 1.5 : 1" : ts <= 2.0f ? "under 2 : 1" : "over 2 : 1");
     if (m->stars && !(m->flags & DTM_FLAT)) rating(DT_W - 14, y + 75, 14, m->stars);
   }
@@ -532,9 +543,9 @@ static void build_tune(const dt_model_t *m) {
     dt_text(18, y + 64, &dt_font_body, T->para, DT_LEFT, "Check coax and connector");
   } else {
     if (m->swr < 9.995f) dt_fmt_fixed(b1, m->swr, 2); else strcpy(b1, "HI");
-    dt_text(14, y + 4, &dt_font_huge, T->strong, DT_LEFT, dt_strdup(b1));
-    const char *tag = m->swr <= 1.5f ? "GOOD" : m->swr <= 2.0f ? "OK" : "HIGH";
-    dt_text(DT_W - 14, y + 26, &dt_font_big, m->swr <= 1.5f ? T->good : m->swr <= 2.0f ? T->text : T->warn, DT_RIGHT, tag);
+    dt_text(14, y + 4, &dt_font_huge, DT_ROUGH(m) ? T->muted : T->strong, DT_LEFT, dt_strdup(b1));
+    const char *tag = DT_ROUGH(m) ? "NO CAL" : m->swr <= 1.5f ? "GOOD" : m->swr <= 2.0f ? "OK" : "HIGH";
+    dt_text(DT_W - 14, y + 26, &dt_font_big, DT_ROUGH(m) ? T->warn : m->swr <= 1.5f ? T->good : m->swr <= 2.0f ? T->text : T->warn, DT_RIGHT, tag);
     if (m->tune_best > 0.0f && m->tune_best < 9.995f) {
       char *p = cat(b1, "best "); dt_fmt_fixed(p, m->tune_best, 2);
       dt_text(DT_W - 14, y + 56, &dt_font_small, T->muted, DT_RIGHT, dt_strdup(b1));
@@ -590,7 +601,7 @@ static void build_tune(const dt_model_t *m) {
   dt_rect(x0, y, w, bh, T->panel);
   if (ok) {
     int xe = meter_x(m->swr, x0, w);
-    dt_rect(x0, y, xe - x0 + 1, bh, m->swr <= 1.5f ? T->good : m->swr <= 2.0f ? T->accent : T->warn);
+    dt_rect(x0, y, xe - x0 + 1, bh, DT_ROUGH(m) ? T->muted : m->swr <= 1.5f ? T->good : m->swr <= 2.0f ? T->accent : T->warn);
     if (m->tune_best > 0.0f) dt_vline(meter_x(m->tune_best, x0, w), y - 4, bh + 8, 2, T->strong);
   }
   static const float ticks[] = {1.0f, 1.5f, 2.0f, 3.0f};
