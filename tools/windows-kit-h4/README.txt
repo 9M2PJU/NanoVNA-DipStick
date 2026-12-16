@@ -64,7 +64,7 @@ NanoVNA-H4_*.dfu           DipStick for the H4.
 dfu-util.exe, libusb-1.0.dll
                            dfu-util 0.11, the program that talks to the H4's
                            update mode. Not part of DipStick: see below.
-dfu-util-COPYING.txt       The licence dfu-util comes under.
+dfu-util-COPYING.txt       The license dfu-util comes under.
 
 dfu-util is free software under the GNU General Public License, version 2 or
 later, by the dfu-util developers. Source and binaries:

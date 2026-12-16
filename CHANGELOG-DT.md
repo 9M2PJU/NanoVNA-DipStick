@@ -220,7 +220,7 @@ build (issues #120 to #130).
   screen shape.** Those screens are laid out for landscape and DipStick draws
   in portrait. Only the menu rows turned the screen first, so a PC program
   that sent the command got a landscape screen on the portrait one. They now
-  turn the screen themselves and turn it back. The `msg` box is centred on
+  turn the screen themselves and turn it back. The `msg` box is centered on
   the portrait screen; before, part of it was off the screen. By
   raveofthewaves (pull request #60).
 - 176 bytes of memory freed in the calibration repair (from Specter242's
@@ -319,7 +319,7 @@ build (issues #120 to #130).
   pixels it did (raveofthewaves, pull request #61).
 - **Fixed: `touchcal`, `touchtest` and `msg` over USB drew a landscape screen
   onto the portrait one.** These screens now turn the screen themselves and
-  turn it back, and the `msg` box is centred (raveofthewaves, pull request
+  turn it back, and the `msg` box is centered (raveofthewaves, pull request
   #60, who tried the Lite part on a NanoVNA-H).
 - **Fixed: a touch that never lifts could freeze DipStick.** The wait for the
   finger to lift now gives up after 2 seconds, and a touch that is still down
