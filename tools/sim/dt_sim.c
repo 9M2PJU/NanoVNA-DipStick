@@ -817,10 +817,10 @@ static int band_own_slot(int b) {
   for (int i = 0; i < SAVEAREA_MAX; i++) if (slot_used[i] && slots[i]._cal_frequency0 == lo && slots[i]._cal_frequency1 == hi) return i;
   return -1;
 }
-// A preset range through the three steps (START again if it asks first)
+// A preset range through the three steps (START again if it asks first; it can ask twice)
 static void preset_cal(int range) {
   dt_band = -1; dt_go(V_CAL_SETUP, range); dt_select();
-  if (U.view == V_CAL_SETUP) dt_select();
+  for (int k = 0; k < 2 && U.view == V_CAL_SETUP; k++) dt_select();
   attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push(); attached = PART_ANTENNA;
 }
 #endif
@@ -842,7 +842,7 @@ static void custom_reboot(void) {                                 // power off a
 // A calibration range through its steps: the THRU measured (thru) or skipped. For the PORT 2 sections.
 static void cal_with(int range, int thru) {
   dt_band = -1; dt_go(V_CAL_SETUP, range); dt_select();
-  if (U.view == V_CAL_SETUP) dt_select();
+  for (int k = 0; k < 2 && U.view == V_CAL_SETUP; k++) dt_select();
   attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
   if (thru) { attached = PART_THRU; push(); } else keyl("SKIP");
   attached = PART_ANTENNA;
@@ -2130,17 +2130,48 @@ int main(int argc, char **argv) {
       dt_move(1); dt_move(-1); dt_build_model();
       expect("moving away and back cancels it", U.view == V_CAL_SETUP && !U.cal_armed && M.items[2].value && strcmp(M.items[2].value, "press again"));
       dt_select(); dt_select();
+#ifdef DT_CAL_EVERYTHING
+      // DT-2.0: 33cm and LoRa 868 have calibrations of their own inside LoRa/33cm's range. A whole
+      // range replaces those (section 35), and names them first: a second question here
+      dt_build_model();
+      snprintf(b, sizeof b, "START again: it then names the band calibrations inside its range: \"%s\"", M.note ? M.note : "-");
+      expect(b, U.view == V_CAL_SETUP && U.cal_armed == 2 && M.note && !strcmp(M.note, "Replaces your 33cm calibration and 1 more. START again."));
+      dt_select();
+#endif
       expect("START again begins it", U.view == V_CAL_STEP && !U.cal_armed);
       attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
       expect("LoRa/33cm in its slot, and 2m back on VHF/UHF", slots[2]._cal_frequency0 == 800000000 && dt_band_cal_slot(11) == 1);
+#ifdef DT_CAL_EVERYTHING
+      snprintf(b, sizeof b, "33cm and LoRa 868 use it now, their own calibrations gone (slots %d, %d); 23cm and 40m keep theirs", dt_band_cal_slot(14), dt_band_cal_slot(17));
+      expect(b, dt_band_cal_slot(14) == 2 && dt_band_cal_slot(17) == 2 && OWN_SLOTS(14) == 0 && OWN_SLOTS(17) == 0 && OWN_SLOTS(15) == 1 && OWN_SLOTS(3) == 1);
+#endif
       // A preset over a band calibration inside its own range, or over its own range again, starts at once
       slots[2]._cal_frequency0 = 889000000; slots[2]._cal_frequency1 = 941000000;   // a 33cm band calibration
       dt_band = -1; dt_go(V_CAL_SETUP, 2); dt_select();
+#ifdef DT_CAL_EVERYTHING
+      // DT-2.0: it is one of the calibrations inside the range, wherever it is stored: named first
+      dt_build_model();
+      snprintf(b, sizeof b, "LoRa/33cm over a 33cm band calibration in its slot names it: \"%s\"", M.note ? M.note : "-");
+      expect(b, U.view == V_CAL_SETUP && U.cal_armed == 2 && M.note && !strcmp(M.note, "Replaces your 33cm calibration too. START again."));
+      dt_select();
+      expect("START again begins it (33cm gets the new one)", U.view == V_CAL_STEP && !U.cal_armed);
+#else
       expect("LoRa/33cm over a 33cm band calibration in its slot starts at once (33cm gets the new one)", U.view == V_CAL_STEP && !U.cal_armed);
+#endif
       attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
       dt_band = -1; dt_go(V_CAL_SETUP, 0); dt_select();
+#ifdef DT_CAL_EVERYTHING
+      dt_build_model();
+      snprintf(b, sizeof b, "HF ALL again: 40m has its own calibration inside it, so it asks: \"%s\"", M.note ? M.note : "-");
+      expect(b, U.view == V_CAL_SETUP && U.cal_armed == 2 && M.note && !strcmp(M.note, "Replaces your 40m calibration too. START again."));
+      dt_select();
+      expect("START again begins it", U.view == V_CAL_STEP && !U.cal_armed);
+      attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
+      expect("HF ALL saved, and 40m uses it", dt_band_cal_slot(3) == 0 && OWN_SLOTS(3) == 0);
+#else
       expect("HF ALL again starts at once", U.view == V_CAL_STEP && !U.cal_armed);
       attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
+#endif
     }
     #undef PRESET
     #undef CAL_ONLY_SEL
@@ -2943,6 +2974,71 @@ int main(int argc, char **argv) {
     expect("it fits", !dt_gfx_overflow()); shot("tune_uncal_low");
     keyl("MENU");
     n_res = n; res[0].fr = fr; res[0].rr = rr; res[0].q = q;
+    memcpy(slots, keep, sizeof keep); memcpy(slot_used, used, sizeof used); memcpy(fake_flash, page, sizeof page);
+    DT_CFG_BAND = cfg_band; attached = PART_ANTENNA;
+    custom_reboot();
+  }
+#endif
+#ifdef DT_CAL_EVERYTHING
+  printf("35. A whole range replaces the older band calibrations inside it (DT-2.0)\n");
+  // A band with a calibration of its own keeps using it after its whole range is calibrated again:
+  // the narrowest wins. Made another day, with other cables, it then gives readings nobody can
+  // explain. So HF all bands, VHF / UHF and LoRa / 33cm replace the calibrations made on this unit
+  // inside them, naming them first. Everything, the rough one, replaces nothing.
+  { properties_t keep[SAVEAREA_MAX]; bool used[SAVEAREA_MAX]; uint16_t page[DT_RESULTS_SIZE / 2]; char b[200];
+    uint8_t cfg_band = DT_CFG_BAND;
+    memcpy(keep, slots, sizeof keep); memcpy(used, slot_used, sizeof used); memcpy(page, fake_flash, sizeof page);
+    for (int i = 0; i < SAVEAREA_MAX; i++) slot_used[i] = false;
+    memset(fake_flash, 0xFF, sizeof fake_flash);
+    preset_cal(0); preset_cal(3);                          // HF all bands and Everything, made here
+    custom_reboot();
+    band_only_cal(5); band_only_cal(3); band_only_cal(11); // then 20m, 40m and 2m, each on its own
+    int s20 = band_own_slot(5), s40 = band_own_slot(3), s2m = band_own_slot(11);
+    snprintf(b, sizeof b, "as set up: 20m, 40m and 2m each use a calibration of their own (slots %d, %d, %d)", s20, s40, s2m);
+    expect(b, s20 > 3 && s40 > 3 && s2m > 3 && dt_band_cal_slot(5) == s20 && dt_band_cal_slot(3) == s40 && dt_band_cal_slot(11) == s2m);
+    keyl("MENU"); dt_open_band(5); loop_once();
+    dt_go(V_MENU, M_CAL); push(); dt_go(V_CAL_SETUP, 0); keyl("START"); dt_build_model();
+    snprintf(b, sizeof b, "START on HF all bands asks first, naming them: \"%s\"", M.note ? M.note : "-");
+    expect(b, U.view == V_CAL_SETUP && U.cal_armed == 2 && M.note && !strcmp(M.note, "Replaces your 40m calibration and 1 more. START again.") &&
+           !strcmp(M.items[0].value, "press again") && M.items[0].value_warn);
+    expect("nothing is removed yet", slot_used[s20] && slot_used[s40]);
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("cal_range_replaces");
+    jog(1); jog(-1); dt_build_model();
+    expect("moving away and back cancels it", U.sel == 0 && !U.cal_armed && strcmp(M.items[0].value, "press again"));
+    keyl("START"); keyl("START");
+    expect("START, and START again, begins the steps", U.view == V_CAL_STEP && U.cal_step == 0 && U.cal_inner == ((1 << s20) | (1 << s40)));
+    attached = PART_OPEN; push(); keyl("BACK");
+    expect("leaving before the last step removes nothing", U.view == V_CAL_SETUP && slot_used[s20] && slot_used[s40] && dt_band_cal_slot(5) == s20);
+    dt_go(V_CAL_SETUP, 0); keyl("START"); keyl("START");
+    attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push(); attached = PART_ANTENNA;
+    expect("the three steps done: HF ALL is saved, and 20m's and 40m's own calibrations are gone",
+           slot_used[0] && slots[0]._reserved == 0 && slots[0]._cal_frequency0 == 1500000 && !slot_used[s20] && !slot_used[s40] && !U.cal_inner);
+    expect("20m and 40m use the new HF ALL; 2m, outside HF, keeps its own", dt_band_cal_slot(5) == 0 && dt_band_cal_slot(3) == 0 && slot_used[s2m] && dt_band_cal_slot(11) == s2m);
+    expect("the calibration in use is the new one", dt_cal_ok() && cal_frequency0 == 1500000 && cal_frequency1 == 31000000);
+    keyl("MENU"); dt_go(V_CAL_SETUP, 0); keyl("START");
+    expect("HF all bands again, with nothing of its own inside: starts at once", U.view == V_CAL_STEP && !U.cal_inner);
+    keyl("BACK");
+    band_only_cal(5); s20 = band_own_slot(5);
+    keyl("MENU"); dt_go(V_CAL_SETUP, 0); keyl("START"); dt_build_model();
+    snprintf(b, sizeof b, "one calibration inside is named alone: \"%s\"", M.note ? M.note : "-");
+    expect(b, U.cal_armed == 2 && M.note && !strcmp(M.note, "Replaces your 20m calibration too. START again."));
+    jog(1); jog(1); jog(1); dt_build_model();
+    expect("Everything highlighted: nothing armed", U.sel == 3 && !U.cal_armed);
+    keyl("START");
+    expect("Everything, the rough one, does not ask and will replace nothing", U.view == V_CAL_STEP && !U.cal_inner);
+    attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push(); attached = PART_ANTENNA;
+    expect("Everything calibrated: 20m and 2m keep their own", slot_used[s20] && slot_used[s2m] && dt_band_cal_slot(5) == s20 && dt_band_cal_slot(11) == s2m);
+    // One that is no band's own: made for a custom range that has since been changed
+    slots[s20]._cal_frequency0 = 5000000; slots[s20]._cal_frequency1 = 6000000;
+    keyl("MENU"); dt_go(V_CAL_SETUP, 0); keyl("START"); dt_build_model();
+    snprintf(b, sizeof b, "one inside HF that is no band's own is called older: \"%s\"", M.note ? M.note : "-");
+    expect(b, U.cal_armed == 2 && M.note && !strcmp(M.note, "Replaces your older calibration too. START again."));
+    jog(1); jog(-1);
+    // A band calibration from the card or from the stock firmware is not one made here: left alone
+    slots[s20]._reserved = DT_CAL_FROM_SD;
+    dt_go(V_CAL_SETUP, 0); keyl("START");
+    expect("one restored from the card is not replaced, and is not asked about", U.view == V_CAL_STEP && !U.cal_inner);
+    keyl("BACK"); keyl("MENU");
     memcpy(slots, keep, sizeof keep); memcpy(slot_used, used, sizeof used); memcpy(fake_flash, page, sizeof page);
     DT_CFG_BAND = cfg_band; attached = PART_ANTENNA;
     custom_reboot();

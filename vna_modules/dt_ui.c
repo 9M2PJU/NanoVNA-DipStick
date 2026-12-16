@@ -214,6 +214,10 @@ static struct {
   uint8_t del_armed;                   // DELETE pressed once, press again to delete
   uint8_t sd_armed;                    // Restore pressed once, press again to restore
   uint8_t cal_armed;                   // This band only would replace a calibration another band uses: START again
+                                       // (2: a whole range named the older calibrations inside it, which it replaces)
+#ifdef DT_CAL_EVERYTHING
+  uint8_t cal_inner;                   // those calibrations' slots, one bit each: cleared when the new one is saved
+#endif
   const char *sd_msg;                  // result of the last SD backup / restore
   uint8_t band_save;                   // band changed with the arrows, not saved yet
   uint8_t chart, mk, mk_set;           // chart type, marker sample, marker placed by the user
@@ -1496,6 +1500,9 @@ static void dt_cal_begin(uint8_t range) {
   set_sweep_frequency(ST_STOP, hi);
   cal_status = 0;
   U.cal_step = U.cal_done = U.cal_warn = U.cal_busy = 0;
+#ifdef DT_CAL_EVERYTHING
+  U.cal_inner = 0;
+#endif
   dt_go(V_CAL_STEP, 0);
 }
 
@@ -1621,6 +1628,14 @@ static void dt_cal_advance(void) {
   current_props._reserved = 0;               // a new calibration is never "imported"
   U.cal_save_bad = caldata_save(slot) != 0 || !caldata_verify(slot);
   if (U.cal_save_bad) DT_LOG("cal save %d did not verify", slot);
+#ifdef DT_CAL_EVERYTHING
+  // A whole range replaces the older calibrations made here inside it (dt_cal_start() named them):
+  // only now, with the new one saved and read back. (One of them in this range's own slot is
+  // gone already: the save went over it.)
+  for (int id = 0; id < SAVEAREA_MAX && !U.cal_save_bad; id++)
+    if (id != slot && (U.cal_inner >> id & 1)) caldata_clear(id);
+  U.cal_inner = 0;
+#endif
 #ifdef DT_S21
   // PORT 2: the THRU step comes next, and may be skipped. The calibration is complete and saved
   // already, so skipping it (or switching off here) loses nothing.
@@ -1633,7 +1648,33 @@ static void dt_cal_advance(void) {
 // using, name that band and wait for START again (a tap on the row counts as START). Recalibrating
 // the same band, a free slot, or a calibration no other band uses start at once. A preset asks the
 // same only for a calibration made here outside its range: one This band only put in its slot.
+// DT-2.0: an accurate range (HF ALL, VHF/UHF, LoRa/33cm) also names the calibrations made here
+// inside it, which it replaces (dt_cal_inside), and waits for START again.
+#ifdef DT_CAL_EVERYTHING
+// The calibrations made on this unit for a narrower range inside lo..hi: their slots, one bit
+// each. A band with its own older calibration keeps using it after its whole range is calibrated
+// again (the narrowest wins), with the cable and adapters of that day, and its readings then
+// differ from its neighbors' for no reason anyone can see. So HF ALL, VHF/UHF and LoRa/33cm
+// replace them, and say so first. Everything does not: it is the rough one, used only where
+// nothing else reaches. One brought in from the card or the stock firmware is left alone: a
+// calibration made here already wins over it.
+_Static_assert(SAVEAREA_MAX <= 8, "one bit per slot in a uint8_t");
+static uint8_t dt_cal_inside(freq_t lo, freq_t hi) {
+  uint8_t mask = 0;
+  for (int id = 0; id < SAVEAREA_MAX; id++) {
+    const properties_t *p = get_properties(id);
+    if (p && (p->_cal_status & CALSTAT_APPLY) && !p->_reserved && p->_cal_frequency0 >= lo && p->_cal_frequency1 <= hi &&
+        (p->_cal_frequency0 != lo || p->_cal_frequency1 != hi))
+      mask |= (uint8_t)(1 << id);
+  }
+  return mask;
+}
+#endif
+
 static void dt_cal_start(uint8_t range) {
+#ifdef DT_CAL_EVERYTHING
+  uint8_t inside = range < DT_CAL_WIDE ? dt_cal_inside(dt_cal_ranges[range].lo, dt_cal_ranges[range].hi) : 0;
+#endif
   if (!U.cal_armed) {
     freq_t lo, hi;
     int s;
@@ -1663,8 +1704,31 @@ static void dt_cal_start(uint8_t range) {
       }
     }
   }
+#ifdef DT_CAL_EVERYTHING
+  if (inside && U.cal_armed < 2) {                 // name one, count the rest, and wait for START again
+    int n = 0;
+    const char *name = "older";                    // one no band has as its own: made for a custom range since changed
+    for (int id = 0; id < SAVEAREA_MAX; id++) n += inside >> id & 1;
+    for (int b = DT_BANDS_ALL - 1; b >= 0; b--) {
+      freq_t lo, hi;
+      dt_view_range(b, &lo, &hi);
+      int sl = hi > lo ? dt_cal_slot_for(lo, hi) : -1;
+      const properties_t *q = sl >= 0 ? get_properties(sl) : NULL;
+      if (q && (inside >> sl & 1) && q->_cal_frequency0 == lo && q->_cal_frequency1 == hi) name = dt_bands[b].name;
+    }
+    char *w = dt_cal_warn;                         // "Replaces your 20m calibration and 2 more. START again."
+    strcpy(w, "Replaces your "); strcat(w, name); strcat(w, " calibration");
+    if (n > 1) { strcat(w, " and "); dt_fmt_uint(w + strlen(w), (uint32_t)(n - 1)); strcat(w, " more"); }
+    else strcat(w, " too");
+    strcat(w, ". START again.");
+    U.cal_armed = 2; U.dirty = true; return;
+  }
+#endif
   U.cal_armed = 0;
   dt_cal_begin(range);
+#ifdef DT_CAL_EVERYTHING
+  U.cal_inner = inside;
+#endif
 }
 
 #ifdef DT_CAL_EVERYTHING
