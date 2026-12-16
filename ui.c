@@ -795,8 +795,12 @@ void dt_partb_check(void) {
                         "\n"
                         "Install the .dfu or .hex file again (not a .bin).\n"
                         "\n"
-                        "This unit is in update mode (DFU) now. If the computer\n"
-                        "does not see it: switch off, hold the jog in, switch on.");
+                        "In 10 seconds this unit goes to update mode (DFU), and\n"
+                        "the screen goes dark. If the computer does not see it:\n"
+                        "switch off, hold the jog in, switch on.");
+  // Once the jump to update mode works the screen goes dark at once: without this wait the
+  // message is gone before it has finished drawing (seen on a 4.4_ZK H4).
+  chThdSleepMilliseconds(10000);
   boardDFUEnter();
 }
 #endif
