@@ -91,6 +91,8 @@ typedef struct { freq_t lo, hi; const char *name; } dt_band_t;
 #ifndef DT_V2
 #define DT_CUSTOM_RANGE         // as nanovna.h: the H4 has the custom range, the ports do not yet
 #define DT_S21                  // and the PORT 2 screens
+#define DT_BUILD_DAY "2026-12-15"   // the build time, as the Makefile gives it to the H4. Fixed here,
+#define DT_BUILD_HM "20:07"         // so the About fingerprints do not change with the clock
 #endif
 #ifdef DT_CUSTOM_RANGE
 #define DT_BAND_CUSTOM    DT_BAND_COUNT
@@ -1389,6 +1391,10 @@ int main(int argc, char **argv) {
   shot("settings_dfu_armed");
   jog(1); expect("moving away disarms it", !U.dfu_armed);
   push(); expect_view(V_ABOUT, -1); shot("about");
+#ifndef DT_V2
+  dt_build_model(); expect("About shows when the file was built, which tells one build from another", M.build && !strcmp(M.build, "2026-12-15 20:07"));
+  dt_render(); expect("...and it fits beside \"Community built\"", !dt_gfx_overflow() && 92 + dt_text_width(&dt_font_small, "Community built") + 8 <= DT_W - 14 - dt_text_width(&dt_font_small, M.build));
+#endif
   push(); expect_view(V_SETTINGS, S_ABOUT);
   long_push(); expect_view(V_MENU, M_SETTINGS);
   { static const struct { uint8_t row; const char *rest; } arm[] = {{S_RESTORE, "replaces slots"}, {S_DFU, "DFU mode"}};   // issue #228

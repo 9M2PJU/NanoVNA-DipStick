@@ -997,6 +997,9 @@ static void dt_build_model(void) {
     M.version = DT_VERSION " \x80 V2_2 / SAA-2N port";
 #else
     M.version = DT_VERSION " \x80 NanoVNA-D 1.2.52";
+#ifdef DT_BUILD_DAY
+    M.build = DT_BUILD_DAY " " DT_BUILD_HM;            // the Makefile's build number as a time, in UTC
+#endif
 #endif
     dt_set_keys("BACK", NULL, NULL, NULL);
     break;

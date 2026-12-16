@@ -186,6 +186,9 @@ typedef struct {
 #endif
   // about
   const char *version;
+#ifndef DT_V2
+  const char *build;           // "2026-12-15 20:07" (UTC), or NULL: what tells one build from another
+#endif
 } dt_model_t;
 
 // Build the display list for the model's screen (call dt_gfx_render after)
