@@ -655,8 +655,15 @@ static void build_cal_step(const dt_model_t *m) {
   char *p;
 #ifdef DT_S21
   if (m->cal_thru) {                                  // the THRU step: both ports, and it may be skipped
-    dt_text(DT_W / 2, 26, &dt_font_big, T->accent_text, DT_CENTER, "PORT 1  to  PORT 2");
-    dt_text(DT_W / 2, 54, &dt_font_small, T->muted, DT_CENTER, "both ports, joined by a cable");
+    // The cable as a picture: an arrow at each port (PORT 2 top left, PORT 1 top right), joined below
+    static const int16_t arrow1[] = {281, 2, 305, 32, 291, 32, 291, 84, 271, 84, 271, 32, 257, 32};
+    static const int16_t arrow2[] = {61, 2, 85, 32, 71, 32, 71, 84, 51, 84, 51, 32, 37, 32};
+    dt_poly(arrow1, 7, T->accent);
+    dt_poly(arrow2, 7, T->accent);
+    dt_rect(71, 70, 200, 14, T->accent);
+    dt_text(92, 22, &dt_font_big, T->accent_text, DT_LEFT, "PORT 2");
+    dt_text(250, 22, &dt_font_big, T->accent_text, DT_RIGHT, "PORT 1");
+    dt_text(DT_W / 2, 50, &dt_font_small, T->muted, DT_CENTER, "joined by a cable");
     cal_header(m, 92, "OPTIONAL");
     dt_text(18, 126, &dt_font_title, T->strong, DT_LEFT, "Connect the THRU");
     wrap(18, 168, DT_W - 36, &dt_font_body, T->para, "Join PORT 1 to PORT 2 with a short cable, then press MEASURE.", 18);
