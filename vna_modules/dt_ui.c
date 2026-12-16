@@ -894,7 +894,9 @@ static void dt_build_model(void) {
 #ifdef DT_S21
     if (U.cal_step == 3) {                         // the THRU step: PORT 1 joined to PORT 2
       M.cal_thru = 1;
-      dt_set_keys("SKIP", U.cal_busy ? "MEASURING" : U.cal_warn ? "MEASURE AGAIN" : "MEASURE", NULL, NULL);
+      // After the three steps it can be skipped. Opened from a PORT 2 screen there is nothing to
+      // skip: the way out is one step back, and says so
+      dt_set_keys(U.thru_ret ? "BACK" : "SKIP", U.cal_busy ? "MEASURING" : U.cal_warn ? "MEASURE AGAIN" : "MEASURE", NULL, NULL);
       break;
     }
 #endif
@@ -2224,7 +2226,7 @@ static void dt_back(void) {
     // until a band was opened, though the saved calibration was untouched.
     case V_CAL_STEP:
 #ifdef DT_S21
-      if (U.cal_step == 3) { dt_thru_skip(); break; }   // the THRU step: back is SKIP
+      if (U.cal_step == 3) { dt_thru_skip(); break; }   // the THRU step: its way out is SKIP, or BACK to a PORT 2 screen
 #endif
       if (dt_band >= 0) dt_select_band(dt_band);
       else { int sl = dt_any_cal_slot(); if (sl >= 0) load_properties(sl); }

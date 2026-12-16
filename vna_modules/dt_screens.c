@@ -711,7 +711,8 @@ static void build_cal_step(const dt_model_t *m) {
       dt_rect(27, y + 8, 2, 7, T->bg);
       dt_rect(27, y + 17, 2, 2, T->bg);
       dt_text(50, y - 2, &dt_font_bodyb, T->warn, DT_LEFT, "PORT 2 HEARS NOTHING");
-      dt_text(50, y + 16, &dt_font_body, T->para, DT_LEFT, "Put the cable on both ports, or SKIP.");
+      p = cat(b, "Put the cable on both ports, or "); p = cat(p, m->keys[0] ? m->keys[0] : "SKIP"); cat(p, ".");   // SKIP, or BACK to a PORT 2 screen
+      dt_text(50, y + 16, &dt_font_body, T->para, DT_LEFT, dt_strdup(b));
     } else {
       dt_frame(18, y + 2, 20, 20, 2, T->muted);
       dt_rect(27, y + 6, 2, 2, T->muted);

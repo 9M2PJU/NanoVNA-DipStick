@@ -1834,7 +1834,7 @@ int main(int argc, char **argv) {
     WAYOUT("Calibrate",                dt_go(V_CAL_SETUP, 0),                         "MENU",   U.view == V_MENU && U.sel == M_CAL);
     WAYOUT("Calibration step",         (U.cal_warn = 0, U.cal_step = 0, dt_go(V_CAL_STEP, 0)), "BACK", U.view == V_CAL_SETUP);
 #ifdef DT_S21
-    WAYOUT("THRU step",                (U.cal_warn = 0, U.cal_step = 3, U.thru_ret = 0, U.thru_slot = 0, dt_go(V_CAL_STEP, 0)), "SKIP", U.view == V_CAL_DONE);
+    WAYOUT("THRU step after the three", (U.cal_warn = 0, U.cal_step = 3, U.thru_ret = 0, U.thru_slot = 0, dt_go(V_CAL_STEP, 0)), "SKIP", U.view == V_CAL_DONE);
     WAYOUT("Loss / Gain",              (dt_go(V_ADV, A_LOSS), dt_select()),           "BACK",   U.view == V_ADV && U.sel == A_LOSS);
     WAYOUT("Filter Check",             (dt_go(V_ADV, A_FILTER), dt_select()),         "BACK",   U.view == V_ADV && U.sel == A_FILTER);
     WAYOUT("Choke Check",              (dt_go(V_ADV, A_CHOKE), dt_select()),          "BACK",   U.view == V_ADV && U.sel == A_CHOKE);
@@ -2658,8 +2658,14 @@ int main(int argc, char **argv) {
     keyl("THRU"); dt_build_model();
     expect("THRU: the THRU step for VHF/UHF, over its own range and points", U.view == V_CAL_STEP && U.cal_step == 3 && M.cal_thru && !strcmp(M.cal_name, "VHF/UHF") &&
            frequency0 == 45000000 && frequency1 == 475000000 && sweep_points == 201 && (cal_status & CALSTAT_APPLY));
-    keyl("SKIP");
-    expect("SKIP: back in Filter Check, still asking", U.view == V_FILTER && U.s21_need == 1 && !(slots[1]._cal_status & CALSTAT_ET));
+    expect("opened from a PORT 2 screen its way out reads BACK, not SKIP: there is nothing to skip", M.keys[0] && !strcmp(M.keys[0], "BACK") && dt_key_at(&M, DT_W - 2) == 0);
+    { int was = attached; attached = PART_OPEN; keyl("MEASURE"); dt_build_model();
+      expect("with nothing joining the ports the reading is not kept, and the note names this screen's way out", U.view == V_CAL_STEP && U.cal_warn == 6 &&
+             !strcmp(M.keys[0], "BACK") && !strcmp(M.keys[1], "MEASURE AGAIN") && !(slots[1]._cal_status & CALSTAT_ET));
+      dt_render(); expect("it fits", !dt_gfx_overflow()); shot("thru_from_port2_nothing");
+      attached = was; }
+    keyl("BACK");
+    expect("BACK: back in Filter Check, still asking", U.view == V_FILTER && U.s21_need == 1 && !(slots[1]._cal_status & CALSTAT_ET));
     expect("...with 2m swept as Antenna Check has it", dt_band == 11 && frequency0 == 142000000 && frequency1 == 150000000 && (cal_status & CALSTAT_APPLY));
     push(); expect("a push is the THRU key", U.view == V_CAL_STEP && U.cal_step == 3);
     attached = PART_THRU; keyl("MEASURE"); dt_build_model();
