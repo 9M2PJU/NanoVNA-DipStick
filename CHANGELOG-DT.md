@@ -93,6 +93,46 @@
   was not using. tanganyika's change.
 - The Windows kit's closing text now says plainly that an update needs
   nothing more: the three things it lists are for a first install.
+- **Fixed: an exFAT card stopped the unit** (issue #262). With a card
+  formatted exFAT, the usual format of cards of 64 GB and larger, Back up to
+  SD created the DIPSTICK folder and then froze, and Restore from SD froze as
+  well. It came in with DT-1.17 and affected every H4. FAT32 cards were not
+  affected. Reported by cbyrdmo. KJ5HST showed that a FAT32 card works on the
+  same hardware.
+- **No calibration, no verdict.** A band that nothing is calibrated for
+  still opened with a verdict: 23cm read "1.42 GOOD" in green on a dummy load
+  with no calibration at all. Antenna Check and Tune Mode now show that
+  number in gray and say NO CAL where GOOD, OK or HIGH would be. Reported by
+  TrashHauler.
+- **A whole range replaces the older band calibrations inside it.** A band
+  with a calibration of its own kept using it after its whole range was
+  calibrated again, and then read differently from its neighbors for no
+  reason anyone could see. HF all bands, VHF / UHF and LoRa / 33cm now
+  replace the calibrations made on this unit inside them. START names them
+  first, for example "Replaces your 20m calibration too. START again.", and
+  nothing is removed until the new calibration is saved. Everything replaces
+  nothing. To keep a band's own calibration, do This band only again
+  afterwards.
+- **The THRU step shows the cable**, with an arrow at each port, as steps 1
+  to 3 point at PORT 1. Opened from a PORT 2 screen, its second key reads
+  BACK: there it said SKIP, with nothing to skip.
+- **About shows when the file was built**, for example 2026-12-16 11:40
+  (UTC). A test build and a release both show DT-2.0, and this tells them
+  apart.
+- **The second-part warning can be read.** When the second part of the
+  firmware is missing, the message now stays for 10 seconds before the unit
+  goes to update mode and the screen goes dark. It used to vanish before it
+  had finished drawing. KJ5HST's fix.
+- **Fixed: "Measuring..." forever after a PC program** (issue #259, second
+  part). NanoVNA-Saver leaves the unit's sweep paused, and DipStick has no
+  RESUME key. A key or a touch on the unit now starts sweeping again.
+  KJ5HST's fix. The 2.8-inch H gets it with its next test build.
+- **More room.** The key font moved to the second part, and About's
+  "Community built" line uses the regular small font, which made the bold one
+  unnecessary (found by ukbodypilot). About 8 KB are free in the first part
+  again.
+- Windows kit: another USB device with an update mode of its own, an audio
+  interface for example, no longer stops the install. Reported by alekm.
 
 ## DT-1.17 (4" NanoVNA-H4)
 Fixes only, no new features. Most of them came from KJ5HST's review of the H4
