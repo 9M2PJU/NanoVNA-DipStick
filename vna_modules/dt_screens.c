@@ -1623,7 +1623,11 @@ void dt_screen_build(const dt_model_t *m) {
   T = &dt_themes[m->theme < DT_THEME_COUNT ? m->theme : 0];
   dt_gfx_begin(T->bg);
   switch (m->screen) {
+#ifdef DT_S21
     case DT_SCR_MENU:     status_bar(m); build_list(m, m->n_items > 10 ? DT_CHOKE_ROW_H : DT_MENU_ROW_H); build_owner(m); soft_keys(m); break;
+#else
+    case DT_SCR_MENU:     status_bar(m); build_list(m, DT_MENU_ROW_H); build_owner(m); soft_keys(m); break;
+#endif
     case DT_SCR_LIST:     status_bar(m); build_list(m, DT_LIST_ROW_H); soft_keys(m); break;
     case DT_SCR_CHECK:    status_bar(m); build_check(m); soft_keys(m); break;
     case DT_SCR_CAL_STEP: build_cal_step(m); break;
