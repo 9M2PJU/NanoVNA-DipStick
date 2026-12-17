@@ -69,6 +69,7 @@ uint32_t cpu_hz = 8000000;
 #define SCB_CPUID_F1 REG(0xE000ED00)
 static uint8_t  enc_on, enc_prev = 3, enc_vkey;
 static int8_t   enc_acc;
+#define ENC_QUEUE 2                                  /* steps that may wait: 2 x 80 ms at most after the knob stops */
 static volatile int8_t enc_pending;                  /* written by the interrupt and by buttons() */
 static uint32_t enc_t;
 static void enc_sample(void) {
@@ -79,8 +80,11 @@ static void enc_sample(void) {
   enc_acc = (int8_t)(enc_acc + step[(enc_prev << 2) | cur]);
   enc_prev = cur;
   if (cur == 3) {
-    if (enc_acc >= 2 && enc_pending < 8) enc_pending++;
-    else if (enc_acc <= -2 && enc_pending > -8) enc_pending--;
+    /* At most ENC_QUEUE steps wait to be handed on, so the screen stops within a fraction of a second
+       of the knob stopping (test 5 kept up to 8, 80 ms each: owners saw it carry on, issue #53). A turn
+       the other way drops what was waiting and counts from there. */
+    if (enc_acc >= 2) enc_pending = enc_pending < 0 ? 1 : (enc_pending < ENC_QUEUE ? enc_pending + 1 : ENC_QUEUE);
+    else if (enc_acc <= -2) enc_pending = enc_pending > 0 ? -1 : (enc_pending > -ENC_QUEUE ? enc_pending - 1 : -ENC_QUEUE);
     enc_acc = 0;
   }
 }
