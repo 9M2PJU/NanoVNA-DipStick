@@ -438,6 +438,9 @@ void si5351_set_band_mode(uint16_t t) {
 #endif
   };
   band_s = bs[t];
+  // current_band indexes band_s: in the new table it no longer describes what the
+  // codec gain, PLLs and dividers hold, so the next frequency must set them all
+  si5351_reset_cache();
 }
 
 uint32_t

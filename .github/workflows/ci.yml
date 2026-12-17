@@ -11,11 +11,16 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install the ARM toolchain
         run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi
@@ -30,7 +35,7 @@ jobs:
           ram=$(( heap - 0x20000000 ))
           bin=$(stat -c %s build/H4.bin)
           echo "### Size" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Firmware: $bin bytes (limit 186368, before the calibration area)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Firmware: $bin bytes (limit 145408: stock calibration slot 0; the linker checks it)" >> "$GITHUB_STEP_SUMMARY"
           echo "- Fixed RAM: $ram bytes (limit 32768, guaranteed on 128 KB-reporting H4s)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run the simulator tests
@@ -89,14 +94,25 @@ jobs:
 
       - name: Run the calibration storage tests (H and H4 flash layouts)
         working-directory: tools/sim
+        env:
+          ASAN_OPTIONS: detect_leaks=0
         run: |
-          gcc -O1 -w -Istub -I../.. -I../../vna_modules -o storage_test storage_test.c -lm
-          gcc -O1 -w -DNANOVNA_F303 -Istub -I../.. -I../../vna_modules -o storage_test_h4 storage_test.c -lm
+          gcc -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -Istub -I../.. -I../../vna_modules -o storage_test storage_test.c -lm
+          gcc -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DNANOVNA_F303 -Istub -I../.. -I../../vna_modules -o storage_test_h4 storage_test.c -lm
           ./storage_test
           ./storage_test_h4
+          gcc -O1 -w -DNANOVNA_F303 -Istub -I../.. -I../../vna_modules -ffunction-sections -fdata-sections -Wl,--gc-sections \
+              -o import_test import_test.c -lm
+          ./import_test
 
       - name: Host unit tests (DSP, printf, analyzer) and ARG_F check
         run: tools/host_tests.sh
+
+      - name: Build NanoVNA-F V3 host tuning check (v3check)
+        run: make -C NANOVNA_F_V2 v3check
+
+      - name: Python syntax check
+        run: python3 -m py_compile python/*.py tools/*.py
 
       - name: Build DipStick Lite (NanoVNA-H)
         run: |
@@ -125,7 +141,7 @@ jobs:
           echo "- F DipStick: $(stat -c %s NANOVNA_F/build/NanoVNA-F_DipStick-V*.bin) bytes" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the firmware and screenshots
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: firmware-and-screens
           path: |

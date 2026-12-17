@@ -71,4 +71,5 @@ and say which ones in a comment. Earlier passes still count for the rest.
 - [ ] Link each report next to the lines it passed, and tick a line at two units
 - [ ] When the list is done, tag and publish the release
 - [ ] Name the testers in the release notes, and list any skipped lines
-- [ ] Update "Current version" in the README, and close the issue
+- [ ] Update "Current version" and the "Start here" table in the README, and
+      close the issue

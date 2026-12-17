@@ -1688,7 +1688,7 @@ static FILE_LOAD_CALLBACK(load_bmp) {
     swap_bytes(buf_16, LCD_WIDTH);
     lcd_bulk(0, y, LCD_WIDTH, 1);
   }
-  lcd_printf(0, LCD_HEIGHT - 3*FONT_STR_HEIGHT, fno->fname);
+  lcd_printf(0, LCD_HEIGHT - 3*FONT_STR_HEIGHT, "%s", fno->fname);
   return NULL;
 }
 
@@ -1827,7 +1827,7 @@ static FILE_LOAD_CALLBACK(load_tiff) {
       buf_16[x] = RGB565(buf_8[3 * x + 0], buf_8[3 * x + 1], buf_8[3 * x + 2]);
     lcd_bulk(0, y, LCD_WIDTH, 1);
   }
-  lcd_printf(0, LCD_HEIGHT - 3 * FONT_STR_HEIGHT,  fno->fname);
+  lcd_printf(0, LCD_HEIGHT - 3 * FONT_STR_HEIGHT, "%s", fno->fname);
   return NULL;
 }
 #endif

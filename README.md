@@ -1,32 +1,105 @@
-# Dude Tested and Friends firmware for the NanoVNA-H4
+# DipStick: Dude Tested and Friends firmware for the NanoVNA
+
+DipStick makes a NanoVNA easy to use: hold it with the connectors on top, pick
+a band, and read one big number. It is free.
+
+## Start here
+
+### 1. Find your unit
+
+| Your unit | Does DipStick run on it? | What to do |
+|---|---|---|
+| **NanoVNA-H4** (4" screen) | **Yes** | [Install it on an H4](#install) |
+| **NanoVNA-H** (2.8" screen) | **Yes.** It is called DipStick Lite | [Install DipStick Lite](#dipstick-lite-for-the-28-nanovna-h) |
+| **NanoVNA-F V2** | Yes, but still experimental | [Read this first](#other-hardware-nanovna-f-v2-experimental) |
+| **NanoVNA-F V3** | Yes, but still experimental | [Read this first](NANOVNA_F_V2/README.md#nanovna-f-v3-experimental-build) |
+| **NanoVNA-F** (the original) or **DeepVNA 101** | Yes, but still experimental | [Read this first](#other-hardware-the-original-nanovna-f-experimental) |
+| **SAA-2N** (NanoVNA V2_2) | Yes, from another author | [Go to ukbodypilot's page](https://github.com/ukbodypilot/NanoVNA-V2-DipStick) |
+| **LiteVNA 64** | Not yet. It is being worked on | [Follow it here](../../issues/25) |
+| **NanoVNA-H4 PLUS** | Not yet | [Follow it here](../../issues/223) |
+| Anything else | No | |
+
+Not sure which one you have? The name is printed on the back of the unit, and
+it shows on the screen when you switch on. The
+[FAQ](FAQ.md#which-nanovna-do-i-need) has more.
+
+### 2. Install it
+
+On a Windows PC it is three steps, and it makes a backup first, so you can go
+back to what you had:
+
+1. Download the kit for your unit:
+   [the H4 kit](../../releases/download/DT-1.17/DipStick-H4-DT-1.17-Windows-kit.zip) or
+   [the 2.8" H kit](../../releases/download/lite-0.16/DipStick-Lite-0.16-Windows-kit.zip).
+2. Unzip the folder.
+3. Double-click `install.bat` and follow the screen.
+
+On a Mac or on Linux, follow [Install](#install). You do not need a GitHub
+account for any of this.
+
+### 3. Learn it
+
+- The manuals have a picture of every screen:
+  [H4](doc/DipStick-User-Manual.pdf),
+  [2.8" H](doc/DipStick-Lite-User-Manual.pdf),
+  [NanoVNA-F V2](doc/DipStick-FV2-User-Manual.pdf).
+- The videos are on [Dude Tested on YouTube](https://www.youtube.com/@DudeTested).
+- Quick answers are in the [FAQ](FAQ.md).
+
+### Stuck, or found a problem?
+
+Open [Issues](../../issues) and press the green "New issue" button. A form asks
+the questions for you. That part needs a free GitHub account. Please use it
+instead of YouTube comments or email: everything stays in one place, nothing
+gets forgotten, and others can see what is already reported or planned.
+
+DipStick is free software with no warranty. You install it at your own risk.
+
+## Want to help? You do not need to write code
+
+The project owns an H4, a 2.8" H and a NanoVNA-F V2 with a Rev.D board. Every
+other unit is tested only by its owners, which is why those move slower. Ten
+minutes with your unit helps more than anything else, and a report that
+everything works counts as much as a bug report.
+
+| If you own | This would help | Report it on |
+|---|---|---|
+| An H4 | Try [DT-2.0 test 6](../../releases/tag/DT-2.0-test6). Or try an SD card formatted exFAT on the [DT-1.17.1 test file](../../releases/tag/DT-1.17.1-test1) | [#147](../../issues/147), [#277](../../issues/277) |
+| A 2.8" H | Try [Lite 0.17 test 1](../../releases/tag/lite-0.17-test1) | [#218](../../issues/218) |
+| A NanoVNA-F V2 with a Rev.C or C3 board | Tell us your screen ID and run a test file | [#214](../../issues/214), [#240](../../issues/240) |
+| A NanoVNA-F V3 | Run [V0.2](../../releases/tag/fv3-0.2) and say what works | [#53](../../issues/53) |
+| An original NanoVNA-F or a DeepVNA 101 | Try [V0.2 test 5](../../releases/tag/f-0.2-test5), above all on hardware 3.1 with bootloader v2.0.1 | [#52](../../issues/52) |
+| A LiteVNA 64 | Say which hardware version you have. eriksalo's port is in review ([#150](../../pull/150)) | [#25](../../issues/25) |
+| An H4 PLUS | Say you would run a test file when there is one | [#223](../../issues/223) |
+
+How to report a test, in plain steps: [RELEASING.md](RELEASING.md).
+
+Built on [NanoVNA-D](https://github.com/DiSlord/NanoVNA-D) by DiSlord, which is
+based on the original [NanoVNA](https://github.com/ttrftech/NanoVNA) by edy555.
+
+## DipStick for the 4" NanoVNA-H4
 
 Turn a NanoVNA-H4 into an easy, handheld antenna analyzer: hold it with the
 ports on top, pick a band, read the SWR. Calibration walks you through it with
 an arrow pointing at the right connector.
 
-Built on [NanoVNA-D](https://github.com/DiSlord/NanoVNA-D) by DiSlord, which is
-based on the original [NanoVNA](https://github.com/ttrftech/NanoVNA) by edy555.
-
-**Bug reports and feature requests: please use
-[GitHub Issues](https://github.com/HamRadioDude/NanoVNA-DipStick/issues)**,
-not YouTube comments or email. Everything stays in one place, nothing gets
-forgotten, and others can see what's already reported or planned.
 From DT-1.0 every screen is DipStick's own; for the full stock NanoVNA-D
 screens, flash stock NanoVNA-D.
 
-**Current version: [DT-1.16](../../releases/tag/DT-1.16)** (tested on a real H4, hardware 4.3_MS). Test
+**Current version: [DT-1.17](../../releases/tag/DT-1.17)** (tested on real H4s, hardware 4.2, 4.3_MS and 4.4_ZK). Test
 builds are on the Releases page as pre-releases; each one's notes say
 how far it has been tested, and [RELEASING.md](RELEASING.md) says how to
 report that one works. What's new in each version is in
 [CHANGELOG-DT.md](CHANGELOG-DT.md).
 
-**Project status:** new features are paused for a week or two while calibration
-storage and memory are reworked. Bug fixes and test reports are welcome.
-Details: [issue #147](../../issues/147).
+**Project status:** the H4 file is full, so the next version reworks where the
+firmware and the calibrations are stored to make room for new features. Bug
+fixes and test reports are welcome. Details: [issue #147](../../issues/147).
 
-**Known issue on the H4:** installing DT-1.16 over the stock firmware erases the
-factory calibration ([issue #127](../../issues/127)). Make the backup in the
-install steps first. A fix is being tested for DT-1.17.
+**Fixed in DT-1.17:** installing DT-1.16 over the stock firmware erased the
+factory calibration ([issue #127](../../issues/127)). If that happened to you
+and you kept the backup from the install steps, flash the backup, then
+DT-1.17, and the calibration is imported.
 
 **User manual:** [DipStick User Manual (PDF)](doc/DipStick-User-Manual.pdf),
 with annotated pictures of every screen.
@@ -344,7 +417,8 @@ already there:
 | Your H4 before installing | What DipStick does on first start | Shown as |
 |---|---|---|
 | Already running DipStick 0.8 or later | Keeps your calibrations | your ranges |
-| Stock firmware or DipStick 0.6, with a calibration saved (most new H4s ship with one) | Imports it once | **IMPORTED** |
+| Stock firmware that keeps calibrations where NanoVNA-D does (1.2.50 does), or DipStick 0.6, with a calibration saved (most new H4s ship with one) | Imports it once | **IMPORTED** |
+| Older stock firmware that keeps them elsewhere (1.1.01 does) | Imports nothing: calibrate each range you use | **STARTER** until you do |
 | An SD card with a `DIPSTICK` folder of `.CAL` files in it | Loads them, if nothing else was found | **FROM SD** |
 | Any range still without one (HF, VHF/UHF, LoRa/33cm) | Uses the built-in starter for it | **STARTER** |
 
@@ -475,19 +549,24 @@ Thank you to everyone who has tested, reported and built DipStick.
   (PR #8), the dfu-util fix for "Operation exceeds memory limits" (issue #7), and
   Antenna Check MODE targets with ITU region band plans (PR #12).
 - **ukbodypilot**: the NanoVNA V2_2 port, the `DT_V2` build option (PR #14) and
-  a port's own port picture (PR #21).
+  a port's own port picture (PR #21); and the same port brought into its own
+  folder here, run on his unit (PR #225, under review).
 - **ruchirguitar**: on Lite, HF Overview (PR #43), hold the jog to keep moving
   (PR #41), the Power on setting (PR #42) and the hidden-row tap fix (PR #39);
   and USB screenshots that came out scrambled in portrait (PR #40).
 - **raveofthewaves**: the calibration-screen overflow, found by running the
   simulators under sanitizers (PR #38); Lite's test and size tools (PR #58),
   smaller build (PR #59) and faster text drawing (PR #61); `touchcal` and
-  `touchtest` over USB (PR #60); and the `capture` hang reports (issue #80).
+  `touchtest` over USB (PR #60); the `capture` hang reports (issue #80); and
+  the project's housekeeping: current build actions pinned to exact versions,
+  the storage tests run under sanitizers, pinned Python tools and the testing
+  guide in CONTRIBUTING (PRs #171, #172, #222, #234 to #237).
 - **olibob**: the NanoVNA-F V2 build for Rev.C units (PR #47) and the call sign
   on its main menu (PR #55), both run on a Rev.C unit.
 - **tanganyika**: the UK 60m allocation for ITU Region 1 (PR #78), the main
   menu's missing Coax Test note (PR #75), and one dfu-util section for every
-  system, with Linux steps (PR #81).
+  system, with Linux steps (PR #81). Under review: 8 KB of memory freed on the
+  H4 (PR #224), a 4m band (PR #77) and a Resonance screen (PR #76).
 - **Specter242**: the fix for PC programs freezing the H4 (pull request #35),
   the board name that lets NanoVNA-Saver sweep Lite to 1.5 GHz (PR #36), and the
   time limit on waiting for a touch to lift (from pull request #37).
@@ -503,6 +582,31 @@ Thank you to everyone who has tested, reported and built DipStick.
 - **qetuo**: testing and issue reports (band arrows into uncalibrated bands,
   button outlines on the dark themes, SWR at target as the main reading,
   23cm calibration check) and generator chip research (PR #6).
+
+- **KJ5HST**: a review of the H4 build by reading, simulating and testing on a
+  4.4_ZK (issues #120 to #130), and the fixes that came from it, now in the
+  DT-1.17 test builds: "This band only" picks a slot that does not overwrite
+  another band's calibration and asks before replacing one (PR #140), band
+  names in the calibration list, and the factory calibration kept through an
+  install. Also the storage layout proposal for a future version (issue #147).
+- **romeo-echo-mike**: the automatic build for the NanoVNA-F V2, V3 and
+  NanoVNA-F (PR #169), and a series of NanoVNA-F V2 measurement and calibration
+  fixes under review (PRs #161 to #205).
+- **slagathor34**: NanoVNA-F V2 Rev.D start-up hardening and synthesizer start
+  fixes (PRs #153, #154), the Saved Results label overrun (PR #152), and the
+  Rev.D brightness, landscape, call sign and USB console work (PR #160), all
+  under review.
+- **eriksalo**: the experimental port to the Zeenko LiteVNA 64, run on his own
+  unit (PR #150, issue #25).
+- **chrismyers2000**: a USB serial port and console for the NanoVNA-F V2,
+  tested on a Rev.C unit (PR #211, under review).
+- **robiaman**: knob and battery reports on a DeepVNA 101 with hardware 3.2,
+  and his own improvements for that board (issue #52, PR #241).
+- **Sidpatchy**: an experimental build of full DipStick for the 2.8" NanoVNA-H
+  (PR #101). **Waffleslop**: an installer script for the H4 (PR #90).
+  **thombowles**: a Signal Generator screen for the H4 (PR #114).
+  **uzzambutt**: extended charts and themes for Lite (PR #112). All under
+  review.
 
 **Testing and reports**
 
@@ -530,6 +634,23 @@ Thank you to everyone who has tested, reported and built DipStick.
 - **coreymckay4433** (YouTube): the idea for Coax Test (impedance and velocity
   factor of a cable).
 - **superLost2**: a DipStick Lite right-edge text-clipping regression check (PR #87).
+- **TrashHauler**: round after round of DT-1.17 test builds on an H4 4.4_ZK,
+  starting from a stock backup each time, and the band list that named the
+  wrong slot (issue #176).
+- **alekm**: a full run of the DT-1.17 test 4 checklist on hardware 4.2, and
+  the finding that calibrations from older stock firmware are not imported
+  (issue #176).
+- **Flying-Pit**, **N7SIX**, **Mikahertz**, **fredzo** and **SP6VWN**: the
+  battery reading and the knob on the original NanoVNA-F and DeepVNA 101,
+  with probe runs, videos and measurements on hardware 3.1 and 3.2
+  (issue #52).
+- **G4KCM**: ran the two NanoVNA-F V2 Rev.D test files that narrowed down a
+  start-up fault (issue #189).
+- **AlainTH**: Lite reports on a 2.8" H, including the Smith chart freeze
+  (issues #118, #180). **eto07eto-rgb**: the Lite freeze reports (issue #186).
+- **BUSHA** and **apirkle**: ran the LiteVNA 64 port on a second and a third
+  unit (PR #150).
+- **WhiteElf**: hardware notes on the NanoVNA-F V2 Rev.C3 (issue #214).
 
 Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
 

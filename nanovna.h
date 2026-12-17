@@ -1128,6 +1128,7 @@ float dt_swr_at_freq(freq_t f);
 #define __DT_UI__
 bool dt_ui_active(void);
 bool dt_ui_draw(uint16_t redraw);   // called from draw_all(), true if it drew the screen
+extern bool dt_sweep_fresh;         // main.c: a completed sweep of the current frequencies
 void dt_ui_start(void);             // called once at boot
 void dt_ui_enter(void);             // switch from the classic screens to the DT screens
 void *plot_scratch_memory(uint32_t *size);

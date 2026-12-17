@@ -13,7 +13,7 @@ manuals go deeper: [H4](doc/DipStick-User-Manual.pdf),
 | 2.8" **NanoVNA-H** | DipStick Lite (`NanoVNA-H_DipStick-Lite-x.y.bin`, or the `-smith` file) | Full release from Lite 0.15; the chip is nearly full |
 | SYSJOINT **NanoVNA-F V2**, Rev.D board | DipStick for the F V2 (`NanoVNA-FV2_DipStick-Vx.y.bin`) | Experimental |
 | SYSJOINT **NanoVNA-F V2**, Rev.C board | Its own file (`NanoVNA-FV2-RevC_DipStick-Vx.y.bin`) | Experimental; tested on one unit |
-| SYSJOINT **NanoVNA-F V3** | `NanoVNA-FV3_DipStick-Vx.y.bin` | Experimental; has run on one unit so far. For owners willing to test: [read this first](NANOVNA_F_V2/README.md#nanovna-f-v3-experimental-build) |
+| SYSJOINT **NanoVNA-F V3** | `NanoVNA-FV3_DipStick-Vx.y.bin` | Experimental; has run on two owners' units. For owners willing to test: [read this first](NANOVNA_F_V2/README.md#nanovna-f-v3-experimental-build) |
 | Original **NanoVNA-F** / **DeepVNA 101** (BH5HNU / Deepelec), hardware 2.2, 2.3, 3.1, 3.2 (not 3.1 units with bootloader v2.0.1) | `NanoVNA-F_DipStick-Vx.y.bin` | Experimental; ran on six owners' units. [Read this first](NANOVNA_F/README.md) |
 | **NanoVNA V2_2**, such as the Zeenko **SAA-2N** | [ukbodypilot's port](https://github.com/ukbodypilot/NanoVNA-V2-DipStick) | Unofficial; report its bugs there |
 
@@ -61,9 +61,7 @@ F V2, see [its README](NANOVNA_F_V2/README.md).
 
 ## Will I lose my calibrations when I install or update?
 
-No, as long as you don't tick "Full chip erase" in STM32CubeProgrammer. On an
-H4 coming from the stock firmware, DipStick imports the calibration that was
-saved there. Calibrations you make in DipStick stay through updates.
+No, as long as you don't tick "Full chip erase" in STM32CubeProgrammer. On an H4 coming from the stock firmware, DipStick imports the calibrations saved there if that firmware keeps them where NanoVNA-D does, as stock 1.2.50 does. Older stock firmware keeps them elsewhere (1.1.01 does): nothing is imported from it, so calibrate each range you use after installing. Calibrations you make in DipStick stay through updates.
 
 ## Do I have to calibrate before I can use it?
 
