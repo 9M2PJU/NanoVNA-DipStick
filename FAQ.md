@@ -107,6 +107,26 @@ there. On a work or school computer, policy can block drivers like this
 altogether; then use another computer. Linux, a Mac or a Raspberry Pi need no
 driver at all.
 
+## The Windows kit sits at "Don't unplug the H" and never finishes
+
+An install usually takes well under a minute. If the kit is still on "Don't
+unplug the H" after a few minutes, the write has stopped partway. The unit is
+not damaged: its update mode is built into the chip, so an install that did not
+finish can always be done again.
+
+1. Unplug the unit, put it back in update mode, and run `install.bat` again
+   from the unzipped folder.
+2. Use a USB port on the computer itself, not a hub, dock or front panel, and a
+   short cable you know carries data.
+
+If it keeps stopping, the kit's flashing tool may be the problem rather than
+your computer or your unit: it waits forever when the unit misses one step, and
+some computers and units drop the odd step ([issue #293](../../issues/293)).
+The [DipStick web installer by VU22DX](https://ds.vu22dx.com/) retries a missed
+step and has installed DipStick where the kit stalled. It is not part of this
+project, but it installs the same release files. It runs in Chrome or Edge and
+needs the same driver as the kit.
+
 ## What is the Generator chip setting, and which one do I pick?
 
 It tells DipStick which oscillator chip your unit has, so it knows how to make
