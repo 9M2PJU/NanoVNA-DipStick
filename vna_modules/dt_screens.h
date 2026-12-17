@@ -219,6 +219,7 @@ void dt_screen_build(const dt_model_t *m);
 #endif
 #define DT_KEYS_H     (DT_H - DT_KEYS_Y)
 #define DT_MENU_ROW_H 36
+#define DT_CHOKE_ROW_H 30   // Choke Check's twelve rows, with room for its note under them
 #define DT_CAL_ROWS_Y 224                             // calibration steps: the rows OPEN, SHORT, LOAD
 #define DT_CAL_ROW_H  38
 #define DT_CHECK_ROW_H    29                              // Antenna Check detail rows

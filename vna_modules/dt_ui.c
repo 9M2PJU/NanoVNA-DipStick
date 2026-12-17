@@ -197,7 +197,11 @@ static const struct { const char *name, *span; uint8_t first, count; } dt_groups
 };
 #define DT_GROUPS 4
 
+#if defined(DT_S21)
+#define DT_MULTI_MAX 12                         // and Choke Check's twelve rows, 160m to 2m
+#else
 #define DT_MULTI_MAX 10
+#endif
 static struct {
   bool active, dirty, have;
   uint8_t view, sel, group;
@@ -283,8 +287,12 @@ static int dt_cal_row_slot(int i);
 #endif
 #ifdef DT_S21
 static int dt_s21_cal(int thru);
-#define DT_CHOKE_FIRST DT_BAND_HF_FIRST            // Choke Check lists the HF bands, 160m to 10m
-#define DT_CHOKE_N     (DT_BAND_VU_FIRST - DT_BAND_HF_FIRST)
+static uint8_t dt_s21_need(void);
+// Choke Check lists the HF bands, 160m to 10m, then 6m and 2m, which come straight after 10m
+// in dt_bands. Each group is swept on its own calibration: HF ALL, and VHF/UHF.
+#define DT_CHOKE_FIRST DT_BAND_HF_FIRST
+#define DT_CHOKE_HF    (DT_BAND_VU_FIRST - DT_BAND_HF_FIRST)
+#define DT_CHOKE_N     (DT_CHOKE_HF + 2)
 #endif
 
 bool dt_ui_active(void) { return U.active; }
@@ -602,7 +610,7 @@ static const char *const dt_adv_notes[] = {
 #ifdef DT_S21
   "Loss or gain through whatever joins PORT 1 to PORT 2, across the band or wide. Needs the THRU step.",
   "Connect a filter between PORT 1 and PORT 2: what it passes, how much it loses and what it blocks.",
-  "A common-mode choke between the two ports: how much it blocks on every HF band.",
+  "A common-mode choke between the two ports: how much it blocks on every band, 160m to 2m.",
 #endif
 };
 _Static_assert(sizeof dt_adv_notes / sizeof dt_adv_notes[0] == A_COUNT, "one note per Advanced entry");
@@ -652,7 +660,7 @@ static const char *dt_help_text(uint8_t view) {
                           "It says what kind of filter it is, how much it loses on your band, where it passes (down 3 dB at the edges) and what it does at half, twice and three times your frequency.\n"
                           "CHART shows the whole curve.\n"
                           "#THRU\nThe ports must be calibrated together once: join PORT 1 to PORT 2 with the cables you will use, without the filter. THRU asks for it.";
-  case V_CHOKE:    return "#CHOKE CHECK\nHow much a common-mode choke blocks on each HF band. More dB down is better: 30 dB is about 3 k" OHM ", a good choke.\n"
+  case V_CHOKE:    return "#CHOKE CHECK\nHow much a common-mode choke blocks on each band, 160m to 10m on HF ALL and 6m and 2m on VHF/UHF. More dB down is better: 30 dB is about 3 k" OHM ", a good choke.\n"
                           "#CONNECTING IT\nThe signal must go through the SHIELD, not the inside of the coax. Join the shield at one end of the choke to the center pin of PORT 1, and the shield at the other end to the center pin of PORT 2.\n"
                           "Two short clip leads will do. For a choke wound with two wires, join both wires together at each end.\n"
                           "Select a band to see its curve in Loss / Gain.";
@@ -1161,7 +1169,7 @@ static void dt_build_model(void) {
   case V_CHOKE: {
     static char note[48];
     M.screen = DT_SCR_MENU; M.title = "CHOKE CHECK";
-    M.s21_need = U.s21_need;
+    M.s21_need = U.s21_need = dt_s21_need();      // for the highlighted row's group
     for (int i = 0; i < U.multi_n; i++) {
       M.items[i].label = dt_bands[DT_CHOKE_FIRST + i].name;
       M.items[i].value = "-";
@@ -1184,7 +1192,10 @@ static void dt_build_model(void) {
     else if (U.s21_need == 1) {
       dt_cat(dt_cat(dt_cat(note, "Needs the THRU step in "), dt_slot_name(dt_s21_cal(0))), ". Press THRU.");
       M.note = note;
-    } else if (U.s21_need) M.note = "Calibrate HF all bands first. Press CAL.";
+    } else if (U.s21_need) {
+      dt_cat(dt_cat(dt_cat(note, "Calibrate "), dt_cal_ranges[U.sel >= DT_CHOKE_HF].name), " first. Press CAL.");
+      M.note = note;
+    }
     else if (U.sel < U.multi_n && U.multi_state[U.sel] == 1) {   // "20m: about 6.2 k ohm. 30 dB or more is a good choke."
       char *t = dt_cat(dt_cat(note, dt_bands[DT_CHOKE_FIRST + U.sel].name), ": about ");
       freq_t z = U.multi_f[U.sel];
@@ -1193,8 +1204,7 @@ static void dt_build_model(void) {
       dt_cat(t, ". 30 dB or more is good.");
       M.note = note;
     }
-    if (U.s21_need) dt_set_keys("BACK", U.s21_need == 1 ? "THRU" : "CAL", NULL, NULL);
-    else            dt_set_keys("BACK", "UP", "DOWN", "MEASURE");
+    dt_set_keys("BACK", "UP", "DOWN", !U.s21_need ? "MEASURE" : U.s21_need == 1 ? "THRU" : "CAL");
     break;
   }
 #endif
@@ -2032,9 +2042,21 @@ static void dt_multi_scan(void) {
 // The calibration the PORT 2 screen that is open uses: one with the THRU step (thru 1), or any,
 // the one the THRU step would be added to (thru 0). -1: none. Loss / Gain and Filter Check work
 // on the band in use; Choke Check on all of HF, 160m to 10m, whatever band is in use.
+// Choke Check's group g (0 HF, 1 6m and 2m): its first row, the range it sweeps, its calibration
+static int dt_choke_range(int g, freq_t *l, freq_t *h) {
+  int a = g ? DT_CHOKE_HF : 0;
+  *l = dt_band_lo(DT_CHOKE_FIRST + a);
+  *h = dt_band_hi(DT_CHOKE_FIRST + (g ? DT_CHOKE_N : DT_CHOKE_HF) - 1);
+  return a;
+}
+static int dt_choke_slot(int g, int thru) {
+  freq_t l, h;
+  dt_choke_range(g, &l, &h);
+  return dt_s21_slot(l, h, l, h, thru);
+}
 static int dt_s21_cal(int thru) {
   freq_t l, h, wl, wh;
-  if (U.view == V_CHOKE) { l = wl = dt_band_lo(DT_CHOKE_FIRST); h = wh = dt_band_hi(DT_CHOKE_FIRST + DT_CHOKE_N - 1); }
+  if (U.view == V_CHOKE) return dt_choke_slot(U.sel >= DT_CHOKE_HF, thru);
   else {
     // The one that shows most of the wide sweep, so WIDE is wide; only Loss / Gain on the band
     // alone takes the finest one that covers the band (thru 0, the one to add the step to: the wide one).
@@ -2139,7 +2161,7 @@ static void dt_thru_measure(void) {
 // What a PORT 2 screen cannot work without: the THRU step, or first a calibration for the band
 static void dt_s21_fix(uint8_t view) {
   if (U.s21_need == 1) { dt_thru_open(view); return; }
-  int sel = view == V_CHOKE ? 0 : DT_CAL_SEL_BAND; // Choke Check: HF all bands
+  int sel = view == V_CHOKE ? U.sel >= DT_CHOKE_HF : DT_CAL_SEL_BAND; // Choke Check: HF ALL or VHF/UHF
   for (int i = 0; view != V_CHOKE && i < DT_CAL_WIDE; i++)
     if (dt_band_lo(dt_band) >= dt_cal_ranges[i].lo && dt_band_hi(dt_band) <= dt_cal_ranges[i].hi) { sel = i; break; }
   dt_go(V_CAL_SETUP, sel);
@@ -2201,16 +2223,18 @@ static void dt_filter_measure(void) {
 // calibration (as a rule one: HF ALL with the THRU step). A choke between the two center pins is
 // an impedance Z in series in a 100 ohm loop, so S21 = 100 / (100 + Z): 30 dB down is about 3 k ohm.
 static void dt_choke_measure(void) {
-  freq_t gl = dt_band_lo(DT_CHOKE_FIRST), gh = dt_band_hi(DT_CHOKE_FIRST + DT_CHOKE_N - 1);
-  U.s21_need = dt_s21_need();
   dt_choke_reset();
-  if (U.s21_need) { U.dirty = true; return; }
   U.multi_busy = 1;
   dt_render();
-  load_properties(dt_s21_cal(1));
-  dt_sweep_now(gl, gh, SWEEP_POINTS_MAX);
   for (int i = 0; i < U.multi_n; i++) {
     int b = DT_CHOKE_FIRST + i;
+    freq_t gl, gh;
+    int g = i >= DT_CHOKE_HF, s = dt_choke_slot(g, 1);
+    if (s < 0) continue;                           // that group has no calibration with the THRU step: "-"
+    if (i == dt_choke_range(g, &gl, &gh)) {        // a group's first row: its sweep
+      load_properties(s);
+      dt_sweep_now(gl, gh, SWEEP_POINTS_MAX);
+    }
     freq_t c = dt_band_lo(b) / 2 + dt_band_hi(b) / 2;
     U.multi_swr[i] = dt_s21_db_at(c);
     int k = (int)((uint64_t)(c - gl) * (unsigned)(sweep_points - 1) / (gh - gl));
@@ -3007,9 +3031,9 @@ static void dt_key(int k) {
   case V_CHOKE:                                    // BACK, UP, DOWN, MEASURE (or BACK and THRU / CAL)
     if (U.multi_busy) break;
     if (k == 0) dt_back();
+    else if (k < 3) dt_move(k == 1 ? -1 : 1);
     else if (U.s21_need) dt_s21_fix(V_CHOKE);
-    else if (k == 3) dt_choke_measure();
-    else dt_move(k == 1 ? -1 : 1);
+    else dt_choke_measure();
     break;
 #endif
   case V_CHART:
@@ -3140,7 +3164,7 @@ static void dt_touch(int lx, int ly) {
   }
 #endif
 #ifdef DT_S21
-  int row_h = U.view == V_MENU || U.view == V_ADV || U.view == V_CHOKE ? DT_MENU_ROW_H : DT_LIST_ROW_H;
+  int row_h = U.view == V_CHOKE ? DT_CHOKE_ROW_H : U.view == V_MENU || U.view == V_ADV ? DT_MENU_ROW_H : DT_LIST_ROW_H;
 #else
   int row_h = U.view == V_MENU || U.view == V_ADV ? DT_MENU_ROW_H : DT_LIST_ROW_H;
 #endif

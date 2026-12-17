@@ -2869,8 +2869,8 @@ int main(int argc, char **argv) {
 
     printf("30. Choke Check (DT-2.0)\n");
     dt_go(V_ADV, A_CHOKE); push(); dt_build_model();
-    expect("Choke Check lists the HF bands, 160m to 10m, nothing measured", U.view == V_CHOKE && !M.s21_need && M.n_items == 10 && !strcmp(M.items[0].label, "160m") &&
-           !strcmp(M.items[9].label, "10m") && !strcmp(M.items[5].value, "-") && !strcmp(M.title, "CHOKE CHECK"));
+    expect("Choke Check lists 160m to 10m, then 6m and 2m, nothing measured", U.view == V_CHOKE && !M.s21_need && M.n_items == 12 && !strcmp(M.items[0].label, "160m") &&
+           !strcmp(M.items[9].label, "10m") && !strcmp(M.items[10].label, "6m") && !strcmp(M.items[11].label, "2m") && !strcmp(M.items[5].value, "-") && !strcmp(M.title, "CHOKE CHECK"));
     expect("keys: BACK, UP, DOWN, MEASURE, and a note that says what to do", !strcmp(M.keys[0], "BACK") && !strcmp(M.keys[3], "MEASURE") && M.note && strstr(M.note, "press MEASURE"));
     dt_render(); expect("it fits, note and all", !dt_gfx_overflow()); shot("choke_idle");
     attached = PART_CHOKE; keyl("MEASURE"); dt_build_model();
@@ -2887,13 +2887,38 @@ int main(int argc, char **argv) {
     dt_render(); expect("it fits", !dt_gfx_overflow()); shot("choke_measured");
     help_fits("Choke Check", V_CHOKE); dt_render(); shot("help_choke");
     keyl("BACK");
-    row(9, DT_MENU_ROW_H); loop_once(); dt_build_model();
+    row(9, DT_CHOKE_ROW_H); loop_once(); dt_build_model();
     expect("a tap on a band's row: Loss / Gain there, wide", U.view == V_CHART && U.chart == DT_CHART_LOSS && dt_band == 9 && U.s21_wide && frequency1 == 31000000 && M.chart_n);
     dt_render(); expect("it fits", !dt_gfx_overflow()); shot("loss_choke");
     attached = PART_ANTENNA; keyl("BACK");
+
+    // 6m and 2m: their own sweep, on VHF/UHF with its own THRU step
+    cal_with(1, 0);                                        // VHF/UHF without the THRU step
+    dt_go(V_ADV, A_CHOKE); push(); attached = PART_CHOKE; keyl("MEASURE"); dt_build_model();
+    snprintf(b, sizeof b, "VHF/UHF has no THRU step: HF measured (20m %s), 6m %s and 2m %s", M.items[5].value, M.items[10].value, M.items[11].value);
+    expect(b, !strcmp(M.items[5].value, "\x81" "36 dB") && !strcmp(M.items[10].value, "-") && !strcmp(M.items[11].value, "-"));
+    for (int i = 0; i < 10; i++) jog(1);
+    dt_build_model();
+    expect("on 6m: THRU for VHF/UHF, and UP and DOWN still there", U.sel == 10 && M.s21_need == 1 && !strcmp(M.keys[3], "THRU") && !strcmp(M.keys[1], "UP") &&
+           M.note && strstr(M.note, "VHF/UHF"));
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("choke_vhf_thru");
+    keyl("THRU"); expect("THRU: the step, for VHF/UHF", U.view == V_CAL_STEP && U.cal_step == 3 && !strcmp(dt_cal_name, "VHF/UHF") && frequency0 == 45000000);
+    attached = PART_THRU; push();
+    expect("measured: back in Choke Check", U.view == V_CHOKE && (slots[1]._cal_status & CALSTAT_ET));
+    attached = PART_CHOKE; keyl("MEASURE"); dt_build_model();
+    snprintf(b, sizeof b, "the same choke: 20m %s, 6m %s, 2m %s (-23 and -14 dB)", M.items[5].value, M.items[10].value, M.items[11].value);
+    expect(b, !strcmp(M.items[5].value, "\x81" "36 dB") && !strcmp(M.items[10].value, "\x81" "23 dB") && !strcmp(M.items[11].value, "\x81" "14 dB"));
+    for (int i = 0; i < 11; i++) jog(1);
+    dt_build_model();
+    // 482 ohm really: the THRU cable's 0.8 ns, which the choke does not have, is 42 degrees of
+    // phase on 2m. The dB stays right; the impedance does not (no jig correction).
+    snprintf(b, sizeof b, "on 2m the note gives its impedance, 15%% off: \"%s\"", M.note ? M.note : "-");
+    expect(b, U.sel == 11 && M.note && !strcmp(M.note, "2m: about 552 " OHM ". 30 dB or more is good."));
+    dt_render(); expect("twelve rows fit, note and all", !dt_gfx_overflow()); shot("choke_vhf_measured");
+    attached = PART_ANTENNA; keyl("BACK");
     slots[0]._cal_status &= (uint16_t)~CALSTAT_ET;         // HF ALL without the THRU step
     dt_go(V_ADV, A_CHOKE); push(); dt_build_model();
-    expect("without the THRU step in HF ALL it asks for it", U.view == V_CHOKE && M.s21_need == 1 && !strcmp(M.keys[1], "THRU") && M.note && strstr(M.note, "HF ALL"));
+    expect("without the THRU step in HF ALL it asks for it", U.view == V_CHOKE && M.s21_need == 1 && !strcmp(M.keys[3], "THRU") && M.note && strstr(M.note, "HF ALL"));
     dt_render(); expect("it fits", !dt_gfx_overflow());
     keyl("THRU"); expect("THRU: the step, for HF ALL", U.view == V_CAL_STEP && U.cal_step == 3 && !strcmp(dt_cal_name, "HF ALL") && frequency0 == 1500000 && frequency1 == 31000000);
     attached = PART_THRU; push();
@@ -2901,7 +2926,7 @@ int main(int argc, char **argv) {
     attached = PART_ANTENNA; keyl("BACK");
     slot_used[0] = false; slot_used[3] = false;
     dt_go(V_ADV, A_CHOKE); push(); dt_build_model();
-    expect("with nothing calibrated over HF: CAL", M.s21_need == 2 && !strcmp(M.keys[1], "CAL"));
+    expect("with nothing calibrated over HF: CAL", M.s21_need == 2 && !strcmp(M.keys[3], "CAL") && M.note && strstr(M.note, "Calibrate HF ALL"));
     keyl("CAL"); expect("...which opens Calibrate on HF all bands", U.view == V_CAL_SETUP && U.sel == 0);
     keyl("MENU");
 
