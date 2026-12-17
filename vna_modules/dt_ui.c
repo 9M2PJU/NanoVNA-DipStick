@@ -503,7 +503,16 @@ static void dt_build_model(void) {
     M.screen = DT_SCR_HELP; M.title = "HELP";
     M.note = dt_help_text(U.help_from);
     M.help = 0;
+#if DT_SMALL
+    {                                              // 2.8": the text comes in pages, MORE turns them
+      static char t[] = "HELP 1/1";
+      int n = dt_help_pages(M.note);
+      if (n > 1) { t[5] = (char)('1' + U.sel); t[7] = (char)('0' + n); M.title = t; }
+      dt_set_keys("BACK", n > 1 ? "MORE" : NULL, NULL, NULL);
+    }
+#else
     dt_set_keys("BACK", NULL, NULL, NULL);
+#endif
     break;
   case V_MENU: {
     static const char *const labels[M_COUNT] = {"Antenna Check", "Multi-band Scan", "Tune Mode", "SWR Chart", "Cable Check",
@@ -690,7 +699,10 @@ static void dt_build_model(void) {
     M.screen = DT_SCR_LIST; M.title = "SETTINGS";
     M.items[S_THEME].label = "Theme";               M.items[S_THEME].value = dt_themes[M.theme].name;
     M.items[S_BRIGHT].label = "Brightness";         M.items[S_BRIGHT].value = bright;
-#ifdef DT_V2
+#if defined(DT_V2) && DT_SMALL
+    // The 2.8" V2_2's panel is not turned: the default rotation is upright
+    M.items[S_SCREEN].label = "Screen";             M.items[S_SCREEN].value = (DT_CFG_FLAGS & DT_FLAG_ROT_ALT) ? "Flipped" : "Normal";
+#elif defined(DT_V2)
     // The SAA-2N's panel sits the other way round from the H4's: its upright
     // view is the alternative rotation, which the V2 host sets as its default
     M.items[S_SCREEN].label = "Screen";             M.items[S_SCREEN].value = (DT_CFG_FLAGS & DT_FLAG_ROT_ALT) ? "Normal" : "Flipped";
@@ -738,7 +750,11 @@ static void dt_build_model(void) {
 #if defined(DT_FV2)
     M.version = dt_fv2_about[0] ? dt_fv2_about : DT_VERSION " \x80 " DT_FV2_NAME DT_FV2_VERSION;
 #elif defined(DT_V2)
+#if DT_SMALL
+    M.version = DT_VERSION " \x80 V2_2 2.8\" port";
+#else
     M.version = DT_VERSION " \x80 V2_2 / SAA-2N port";
+#endif
 #else
     M.version = DT_VERSION " \x80 NanoVNA-D 1.2.52";
 #endif
@@ -1049,6 +1065,12 @@ void dt_ui_start(void) {
     dt_select_band(b);
     dt_go(V_CHECK, 0);
   }
+#if defined(DT_V2) && DT_SMALL
+  // 2.8": first start, or the touch was never calibrated: the crosses come up
+  // before anything else (the default can send taps onto the title -> HELP).
+  // Cancelled with the jog, they come back at the next power-on.
+  if (dt_touch_needs_cal()) { ui_touch_cal_exec(); U.dirty = true; }
+#endif
 }
 
 //------------------------------------------------------------------------------
@@ -1925,6 +1947,13 @@ static void dt_move(int dir) {
     U.dirty = true;
     return;
   }
+#if DT_SMALL
+  if (U.view == V_HELP) {                          // 2.8": jog turns the help pages
+    int p = U.sel + dir, n = dt_help_pages(dt_help_text(U.help_from));
+    if (p >= 0 && p < n) { U.sel = (uint8_t)p; U.dirty = true; }
+    return;
+  }
+#endif
   if (U.view == V_CHART) {                         // jog moves the marker
     int mk = U.mk + dir;
     if (mk >= 0 && mk < DT_CHART_MAX) U.mk = mk;
@@ -2056,6 +2085,9 @@ static void dt_key(int k) {
     break;
   case V_HELP:
     if (k == 0) dt_back();
+#if DT_SMALL
+    if (k == 1) { U.sel = (uint8_t)((U.sel + 1) % dt_help_pages(dt_help_text(U.help_from))); U.dirty = true; }   // MORE, round to the first
+#endif
     break;
   case V_COAXT:
     if (U.cx_busy) break;

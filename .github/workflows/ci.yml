@@ -60,6 +60,17 @@ jobs:
           ./dt_sim_v2 | tee sim_v2.log
           grep -q "ALL PASSED" sim_v2.log
 
+      - name: Run the simulator tests for the NanoVNA V2_2 2.8" port (DT_V2_28)
+        working-directory: tools/sim
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+        run: |
+          gcc -O1 -g -w -fsanitize=address,undefined -fno-sanitize=object-size -fno-sanitize-recover=undefined -DDT_V2 -DDT_V2_28 -I../.. -I../../vna_modules -o dt_sim_v2_28 dt_sim.c \
+              ../../vna_modules/dt_screens.c ../../vna_modules/dt_gfx.c ../../vna_modules/dt_fonts.c -lm
+          mkdir -p out
+          ./dt_sim_v2_28 | tee sim_v2_28.log
+          grep -q "ALL PASSED" sim_v2_28.log
+
       - name: Run the simulator tests for the NanoVNA-F V2 port (DT_FV2)
         working-directory: tools/sim
         env:
@@ -188,9 +199,16 @@ jobs:
           fw=$(ls NANOVNA_V2/build/NanoVNA-V2_2-4inch_DipStick-*.elf)
           /tmp/emu/bin/python NANOVNA_V2/tools/emu/check.py "${fw%.elf}.bin" "$fw" --no-screens
 
+      - name: Build NanoVNA V2_2 (2.8") firmware
+        run: |
+          make -C NANOVNA_V2 SCREEN=28 -j"$(nproc)"
+          echo "- V2_2 2.8 inch: $(stat -c %s NANOVNA_V2/build28/NanoVNA-V2_2-2.8inch_DipStick-*.bin) bytes (limit 180224)" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Keep the firmware
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: firmware-nanovna-v2
-          path: NANOVNA_V2/build/*.bin
+          path: |
+            NANOVNA_V2/build/*.bin
+            NANOVNA_V2/build28/*.bin
           retention-days: 14

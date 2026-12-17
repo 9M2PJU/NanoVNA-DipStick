@@ -25,8 +25,13 @@ typedef uint32_t systime_t;
 #define SAVEAREA_MAX 7
 #endif
 #define TRACES_MAX 4
+#ifdef DT_V2_28
+#define LCD_WIDTH 320         // the 2.8" V2_2: build with -DDT_V2 -DDT_V2_28
+#define LCD_HEIGHT 240
+#else
 #define LCD_WIDTH 480
 #define LCD_HEIGHT 320
+#endif
 #define SPI_BUFFER_SIZE 2048
 #define INFINITY_F INFINITY
 #define vna_isinff(x) isinf(x)
@@ -123,8 +128,14 @@ static uint32_t scratch[8020 / 4];
 #ifndef DT_SCALE2
 #define DT_SCALE2 2             // 3: the NanoVNA-F V2's 480 x 720 (build with dt_fonts_x15.c)
 #endif
+#ifdef DT_V2_28
+#define SIM_DW 240
+#define SIM_DH 320
+#else
 #define SIM_DW (320 * DT_SCALE2 / 2)
-#ifdef DT_FV2
+#endif
+#ifdef DT_V2_28
+#elif defined(DT_FV2)
 #define SIM_DH (532 * DT_SCALE2 / 2)   // the F V2's taller layout (DT_H in dt_gfx.h)
 #else
 #define SIM_DH (480 * DT_SCALE2 / 2)
@@ -201,6 +212,9 @@ static void ui_touch_cal_exec(void) {
   touch_cal_rotation = rotation;
   dt_ui_landscape(false);
 }
+#ifdef DT_V2_28
+static int dt_touch_needs_cal(void) { return 0; }   // the port's first-start test: the simulated touch is calibrated
+#endif
 static void *plot_scratch_memory(uint32_t *size) { *size = sizeof scratch; return scratch; }
 static void lcd_bulk(int x, int y, int w, int h) {
   for (int r = 0; r < h; r++)
@@ -415,11 +429,44 @@ static int list_row_h(void) {    // as build_list() lays a settings-style list o
 static void help_pages(void) {
   static const int hv[] = {V_MENU, V_CHECK, V_MULTI, V_COAXT, V_TUNE, V_CABLE, V_CHART, V_SAVED, V_SETTINGS, V_ADV};
   for (unsigned i = 0; i < sizeof hv / sizeof hv[0]; i++) {
-    U.help_from = hv[i]; U.view = V_HELP; dt_render();
+    U.help_from = hv[i]; U.view = V_HELP; U.sel = 0; dt_render();
     char n[48]; snprintf(n, sizeof n, "help_%d", hv[i]); shot(n);
+#ifdef DT_V2_28
+    // 2.8": the text comes in pages; every page whole, none run under the keys
+    int ok = !dt_gfx_overflow() && !dt_help_clipped, pages = dt_help_pages(dt_help_text(hv[i]));
+    for (int p = 1; p < pages; p++) {
+      U.sel = p; dt_render();
+      snprintf(n, sizeof n, "help_%d_p%d", hv[i], p + 1); shot(n);
+      ok &= !dt_gfx_overflow() && !dt_help_clipped;
+    }
+    U.sel = 0;
+    snprintf(n, sizeof n, "help page for %s: all of it shows, in %d page(s)", view_name[hv[i]], pages);
+    expect(n, ok && pages <= 3);
+#else
     snprintf(n, sizeof n, "help page for %s: all of it shows", view_name[hv[i]]);
     expect(n, !dt_gfx_overflow() && !dt_help_clipped);
+#endif
   }
+#ifdef DT_V2_28
+  // Turning the pages: MORE goes on and round to the first, the jog goes both ways and stops at the ends
+  dt_go(V_CHECK, 0); U.help_from = V_CHECK; U.help_sel = 0; dt_go(V_HELP, 0);
+  int pages = dt_help_pages(dt_help_text(V_CHECK));
+  char t1[16], t2[16]; snprintf(t1, sizeof t1, "HELP 1/%d", pages); snprintf(t2, sizeof t2, "HELP 2/%d", pages);
+  dt_build_model();
+  expect("help in pages: MORE key and the page in the title", pages > 1 && M.keys[1] && !strcmp(M.keys[1], "MORE") && !strcmp(M.title, t1));
+  keyl("MORE"); dt_build_model();
+  expect("MORE turns to page 2", U.view == V_HELP && U.sel == 1 && !strcmp(M.title, t2));
+  for (int p = 1; p < pages; p++) keyl("MORE");
+  expect("MORE on the last page goes back to the first", U.view == V_HELP && U.sel == 0);
+  jog(1); expect("jog turns to the next page", U.sel == 1);
+  for (int p = 0; p < pages; p++) jog(1);
+  expect("and stops at the last", U.sel == pages - 1);
+  jog(-1); expect("jog back", U.sel == pages - 2);
+  push(); expect("push leaves the help where it was opened", U.view == V_CHECK);
+  U.help_from = V_MENU; dt_go(V_HELP, 0); dt_build_model();
+  expect("a one-page help has no MORE and a plain title", dt_help_pages(dt_help_text(V_MENU)) == 1 && !M.keys[1] && !strcmp(M.title, "HELP"));
+  keyl("BACK");
+#endif
 }
 
 #ifdef DT_V2
@@ -464,10 +511,31 @@ static int dt_sim_v2(void) {
   for (int i = 0; i < M.n_items; i++)
     if (strstr(M.items[i].label, "SD") || !strcmp(M.items[i].label, "Brightness") || !strcmp(M.items[i].label, "Generator chip")) h4_only++;
   expect("eight settings (ITU region added), none for H4-only hardware", M.n_items == 8 && h4_only == 0);
+#ifdef DT_V2_28
+  expect("2.8\": the default rotation is upright: Normal", !(DT_CFG_FLAGS & DT_FLAG_ROT_ALT) && !strcmp(M.items[S_SCREEN].value, "Normal"));
+  DT_CFG_FLAGS |= DT_FLAG_ROT_ALT; dt_build_model();
+  expect("2.8\": the alternative rotation is Flipped", !strcmp(M.items[S_SCREEN].value, "Flipped"));
+  DT_CFG_FLAGS &= ~DT_FLAG_ROT_ALT;               // back to the 2.8"'s own upright, which tap() assumes
+#else
   DT_CFG_FLAGS |= DT_FLAG_ROT_ALT; dt_build_model();
   expect("the alternative rotation is the V2's upright: Normal", !strcmp(M.items[S_SCREEN].value, "Normal"));
+#endif
   dt_go(V_ABOUT, 0); dt_build_model(); shot("v2_about");
   expect("About names the V2 port", strstr(M.version, "V2_2") != NULL);
+#ifdef DT_V2_28
+  expect("2.8\": About names the 2.8\" build", strstr(M.version, "2.8") != NULL);
+  // States that only come up when something needs attention: nothing outside the panel or over the keys
+  for (int w = 1; w <= 5; w++) {
+    char n[48]; snprintf(n, sizeof n, "v2_28_cal_warn%d", w);
+    dt_go(V_CAL_STEP, 0); U.cal_step = w == 5 ? 1 : w == 4 ? 2 : 0; U.cal_done = (1 << U.cal_step) - 1; U.cal_warn = w;
+    dt_render(); shot(n); expect(n, !dt_gfx_overflow());
+  }
+  U.cal_step = U.cal_done = U.cal_warn = 0;
+  dt_go(V_CAL_DONE, 0); dt_render(); shot("v2_28_cal_done"); expect("2.8\": Calibrated", !dt_gfx_overflow());
+  U.cal_save_bad = 1; dt_render(); shot("v2_28_cal_not_saved"); expect("2.8\": Not saved", !dt_gfx_overflow()); U.cal_save_bad = 0;
+  dt_go(V_SETTINGS, S_DFU); U.dfu_armed = 1; dt_render(); shot("v2_28_press_again"); U.dfu_armed = 0;
+  dt_go(V_ABOUT, 0);
+#endif
   help_pages();
 
   printf("\n%s: %d failure(s)\n", fails ? "FAILED" : "ALL PASSED", fails);
