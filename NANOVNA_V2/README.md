@@ -38,6 +38,7 @@ does not fit, or is not linked for the unit's bootloader.
 | The other `.cpp`, `.hpp` and `.c` files | The V2 firmware: sweep, calibration, flash, screen, touch, USB |
 | `mculib/`, `libopencm3/` | Submodules: the libraries the V2 firmware uses |
 | `bootload_firmware.py`, `tools/` | Flashing, starting the bootloader, reading the version, and screenshots over USB |
+| `tools/emu/` | Runs the built firmware on a PC, for the V2 job's checks ([README](tools/emu/README.md)) |
 
 [PORTING.md](https://github.com/ukbodypilot/NanoVNA-V2-DipStick/blob/main/doc/PORTING.md) explains
 how each DipStick function maps to the V2 firmware.
