@@ -22,8 +22,9 @@ blank screen and the other way round, so check the name before you flash.
 
 ## Will it run on my LiteVNA, VNA Air or another model?
 
-Not yet, unless it is in the table above. A LiteVNA 64 build is being worked on
-([issue #25](../../issues/25)). Each board needs its own port, and a port needs someone with that
+Not yet, unless it is in the table above. The LiteVNA 64 has a first test file
+([V0.1 test 1](../../releases/tag/litevna64-0.1-test1); reports in
+[issue #25](../../issues/25)). Each board needs its own port, and a port needs someone with that
 unit to test it. Look in [Issues](../../issues) for your model: if it is there,
 add a thumbs-up or offer to test; if not, open a feature request.
 

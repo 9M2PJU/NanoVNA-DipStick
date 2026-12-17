@@ -95,6 +95,34 @@ version>; load and main reading: <...>; checked: <list>; not checked: <list>.
 three pull requests. Small ones are reviewed and merged within days; a large
 mixed one has to wait until every part of it can be checked.
 
+## Bringing a port to another analyzer
+
+Ports to other analyzers are welcome here. You are just as free to publish
+yours on its own: the GPL allows both, as long as the credits and the source
+go with it.
+
+Why bringing it here can help:
+
+- **More testers.** Owners of your model find its test files on the same
+  releases page as everyone else's, and report in one issue.
+- **Help with bugs.** Fixes to the shared screens and the analyzer reach your
+  build too, and other contributors can look into problems with you.
+- **One place to look.** Users do not have to work out which copy is newest.
+- **You keep the credit.** You are named as the port's maintainer in its
+  README, in the main README and in its release notes.
+
+How it goes:
+
+1. Say what you are working on in the model's issue (open one if there is
+   none), then open a pull request.
+2. Keep the port in its own folder. Changes to shared files should be small
+   and take effect only in your build: every other model's files must come out
+   byte for byte the same.
+3. Say who maintains it, and which units it has run on.
+4. Once it builds here and has run on a real unit, it goes out as a test file
+   (a pre-release), as [RELEASING.md](RELEASING.md) describes, and it stays
+   experimental until owners have run the checks.
+
 ## House rules
 
 - **Space is tight.** On the H4 the firmware has room to grow before the

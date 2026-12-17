@@ -15,7 +15,7 @@ a band, and read one big number. It is free.
 | **NanoVNA-F V3** | Yes, but still experimental | [Read this first](NANOVNA_F_V2/README.md#nanovna-f-v3-experimental-build) |
 | **NanoVNA-F** (the original) or **DeepVNA 101** | Yes, but still experimental | [Read this first](#other-hardware-the-original-nanovna-f-experimental) |
 | **SAA-2N** (NanoVNA V2_2) | Yes, from another author | [Go to ukbodypilot's page](https://github.com/ukbodypilot/NanoVNA-V2-DipStick) |
-| **LiteVNA 64** | Not yet. It is being worked on | [Follow it here](../../issues/25) |
+| **LiteVNA 64** | A first test file, still experimental | [Read this first](../../releases/tag/litevna64-0.1-test1) |
 | **NanoVNA-H4 PLUS** | Not yet | [Follow it here](../../issues/223) |
 | Anything else | No | |
 
@@ -69,7 +69,7 @@ everything works counts as much as a bug report.
 | A NanoVNA-F V2 with a Rev.C or C3 board | Tell us your screen ID and run a test file | [#214](../../issues/214), [#240](../../issues/240) |
 | A NanoVNA-F V3 | Run [V0.2](../../releases/tag/fv3-0.2) and say what works | [#53](../../issues/53) |
 | An original NanoVNA-F or a DeepVNA 101 | Try [V0.2 test 5](../../releases/tag/f-0.2-test5), above all on hardware 3.1 with bootloader v2.0.1 | [#52](../../issues/52) |
-| A LiteVNA 64 | Say which hardware version you have. eriksalo's port is in review ([#150](../../pull/150)) | [#25](../../issues/25) |
+| A LiteVNA 64 | Try [V0.1 test 1](../../releases/tag/litevna64-0.1-test1), after reading its warning about going back to the stock firmware | [#25](../../issues/25) |
 | An H4 PLUS | Say you would run a test file when there is one | [#223](../../issues/223) |
 
 How to report a test, in plain steps: [RELEASING.md](RELEASING.md).
@@ -596,8 +596,8 @@ Thank you to everyone who has tested, reported and built DipStick.
   fixes (PRs #153, #154), the Saved Results label overrun (PR #152), and the
   Rev.D brightness, landscape, call sign and USB console work (PR #160), all
   under review.
-- **eriksalo**: the experimental port to the Zeenko LiteVNA 64, run on his own
-  unit (PR #150, issue #25).
+- **eriksalo**: the experimental port to the Zeenko LiteVNA 64, and its
+  maintainer (PR #150, issue #25).
 - **chrismyers2000**: a USB serial port and console for the NanoVNA-F V2,
   tested on a Rev.C unit (PR #211, under review).
 - **robiaman**: knob and battery reports on a DeepVNA 101 with hardware 3.2,
@@ -649,7 +649,8 @@ Thank you to everyone who has tested, reported and built DipStick.
 - **AlainTH**: Lite reports on a 2.8" H, including the Smith chart freeze
   (issues #118, #180). **eto07eto-rgb**: the Lite freeze reports (issue #186).
 - **BUSHA** and **apirkle**: ran the LiteVNA 64 port on a second and a third
-  unit (PR #150).
+  unit, and apirkle found a way back to the stock firmware that worked
+  (PR #150).
 - **WhiteElf**: hardware notes on the NanoVNA-F V2 Rev.C3 (issue #214).
 
 Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -677,6 +678,7 @@ What DipStick builds on, and under which licence:
 | FatFs (SD card) | FatFs licence (BSD style) | `FatFs/` |
 | The original NanoVNA-F's radio code, from the maker's public source | GPL v3 or later | `NANOVNA_F/` |
 | NanoVNA V2 port (ukbodypilot) | see [NANOVNA_V2/README.md](NANOVNA_V2/README.md#licences-and-credits) | `NANOVNA_V2/` |
+| AetherVNA by the AetherSDR project: the hardware layer of the LiteVNA 64 test build | GPL v3 or later | `LITEVNA64/aether/` on the `litevna64-test1` branch |
 | Text: Atkinson Hyperlegible by the Braille Institute, Ohm sign from DejaVu Sans | SIL Open Font License 1.1 | `vna_modules/FONTS-LICENSE.md` |
 
 **The Windows kits** also contain two programs that are not part of DipStick,
