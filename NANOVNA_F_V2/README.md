@@ -63,6 +63,9 @@ their website and keep it somewhere safe. That file is your way back.
 2. Switch the F V2 **off**. **Hold the middle key** (the square one) and switch
    it on, with the USB cable plugged into the computer. A small drive appears
    on the computer.
+   - **No drive on a Mac?** Some USB-C to USB-C cables don't connect in update
+     mode. A USB-A to USB-C cable with a USB-A to USB-C adapter on the Mac side
+     does, and the drive then shows up as "NO NAME", about 16 MB (issue #292).
 3. **Copy `update.bin` onto that drive.** If the computer asks whether to
    replace a file, say yes. Wait until the copy has finished, give it a few
    more seconds, then eject the drive.

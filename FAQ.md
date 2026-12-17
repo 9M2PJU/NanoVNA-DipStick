@@ -95,6 +95,18 @@ dfu-util on Windows. Reported working on hardware 3.6_MS and on a unit sold as V
 If yours loses its calibrations at power-off afterwards, please say so on the
 issue.
 
+## Zadig fails with "Error 0x800b0109" on Windows
+
+Windows refused the certificate Zadig makes to sign the driver it installs, so
+this happens before DipStick or the NanoVNA are involved. One owner got past it
+in Device Manager: with the unit in update mode, right-click it, choose *Update
+driver*, *Browse my computer for drivers*, *Let me pick*, and pick the
+**STM32 BOOTLOADER** driver that is already on the computer
+([issue #208](../../issues/208)). Running Zadig as administrator did not help
+there. On a work or school computer, policy can block drivers like this
+altogether; then use another computer. Linux, a Mac or a Raspberry Pi need no
+driver at all.
+
 ## What is the Generator chip setting, and which one do I pick?
 
 It tells DipStick which oscillator chip your unit has, so it knows how to make
