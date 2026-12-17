@@ -115,17 +115,17 @@ not damaged: its update mode is built into the chip, so an install that did not
 finish can always be done again.
 
 1. Unplug the unit, put it back in update mode, and run `install.bat` again
-   from the unzipped folder.
-2. Use a USB port on the computer itself, not a hub, dock or front panel, and a
-   short cable you know carries data.
-
-If it keeps stopping, the kit's flashing tool may be the problem rather than
-your computer or your unit: it waits forever when the unit misses one step, and
-some computers and units drop the odd step ([issue #293](../../issues/293)).
-The [DipStick web installer by VU22DX](https://ds.vu22dx.com/) retries a missed
-step and has installed DipStick where the kit stalled. It is not part of this
-project, but it installs the same release files. It runs in Chrome or Edge and
-needs the same driver as the kit.
+   from the unzipped folder, with a short cable you know carries data.
+2. If it stops again, plug the unit in through a USB hub. On some newer
+   computers the unit is found, but the transfer then stops partway. ST, which
+   makes the unit's processor, lists this as a known problem with the
+   processor's update mode, and a hub between the computer and the unit is its
+   fix.
+3. Or use the [DipStick web installer by VU22DX](https://ds.vu22dx.com/). It is
+   not part of this project, but it installs the same release files. It retries
+   a step the unit misses, and it has installed DipStick where the kit stalled
+   ([issue #293](../../issues/293)). It runs in Chrome or Edge and needs the
+   same driver as the kit.
 
 ## What is the Generator chip setting, and which one do I pick?
 
