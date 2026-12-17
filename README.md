@@ -14,7 +14,7 @@ a band, and read one big number. It is free.
 | **NanoVNA-F V2** | Yes, but still experimental | [Read this first](#other-hardware-nanovna-f-v2-experimental) |
 | **NanoVNA-F V3** | Yes, but still experimental | [Read this first](NANOVNA_F_V2/README.md#nanovna-f-v3-experimental-build) |
 | **NanoVNA-F** (the original) or **DeepVNA 101** | Yes, but still experimental | [Read this first](#other-hardware-the-original-nanovna-f-experimental) |
-| **SAA-2N** (NanoVNA V2_2) | Yes, from another author | [Go to ukbodypilot's page](https://github.com/ukbodypilot/NanoVNA-V2-DipStick) |
+| **SAA-2N** (NanoVNA V2_2) | Yes, ukbodypilot's port. Official support here is on the way | [Read this first](#other-hardware-nanovna-v2_2-saa-2n) |
 | **LiteVNA 64** | A first test file, still experimental | [Read this first](../../releases/tag/litevna64-0.1-test1) |
 | **NanoVNA-H4 PLUS** | Not yet | [Follow it here](../../issues/223) |
 | Anything else | No | |
@@ -231,14 +231,22 @@ Install it like the F V2 build: rename the file to `update.bin`, hold the middle
 switching on, copy it to the drive that appears. Details and how to go back to stock:
 [NANOVNA_F/README.md](NANOVNA_F/README.md).
 
-## Other hardware: NanoVNA V2_2 (unofficial port)
+## Other hardware: NanoVNA V2_2 (SAA-2N)
 
 Have a **NanoVNA V2_2** (for example the Zeenko SAA-2N, 4" screen, up to 3 GHz)?
-**ukbodypilot** has ported DipStick to it, running on the open NanoVNA V2
-firmware: [ukbodypilot/NanoVNA-V2-DipStick](https://github.com/ukbodypilot/NanoVNA-V2-DipStick).
-It uses the same DipStick screens through the `DT_V2` build option in this repo,
-so it follows DipStick's releases. It's an unofficial port: download it, and
-report its bugs, there, not here.
+**ukbodypilot** ported DipStick to it, on the open NanoVNA V2 firmware, and his
+port now lives in this repository as well, in [`NANOVNA_V2/`](NANOVNA_V2/)
+(PR #225). **For now, download it from his page,**
+[ukbodypilot/NanoVNA-V2-DipStick](https://github.com/ukbodypilot/NanoVNA-V2-DipStick/releases),
+and report its bugs there.
+
+**Official support here is on the way.** The V2 firmware uses a small library,
+mculib, that has no license, so nothing built with it can be released from this
+repository. DipStick is rewriting those parts as its own GPL code, one piece at
+a time, each checked against the original: everything but the DMA sampling is
+done ([progress](https://github.com/HamRadioDude/NanoVNA-DipStick/blob/v2-own-libs/NANOVNA_V2/hal/README.md)).
+When it is finished, a test file goes out here for ukbodypilot and every SAA-2N
+owner to try, with ukbodypilot credited as the port's author.
 
 ## Features
 
@@ -550,7 +558,7 @@ Thank you to everyone who has tested, reported and built DipStick.
   Antenna Check MODE targets with ITU region band plans (PR #12).
 - **ukbodypilot**: the NanoVNA V2_2 port, the `DT_V2` build option (PR #14) and
   a port's own port picture (PR #21); and the same port brought into its own
-  folder here, run on his unit (PR #225, under review).
+  folder here, run on his unit (PR #225).
 - **ruchirguitar**: on Lite, HF Overview (PR #43), hold the jog to keep moving
   (PR #41), the Power on setting (PR #42) and the hidden-row tap fix (PR #39);
   and USB screenshots that came out scrambled in portrait (PR #40).
@@ -690,7 +698,8 @@ release.
 
 **The NanoVNA V2 port** builds on mculib, which has no licence yet. Until
 that is settled or mculib is replaced, no NanoVNA V2 firmware is released
-from this repository.
+from this repository. The replacement is under way: see
+[the NanoVNA V2_2 section](#other-hardware-nanovna-v2_2-saa-2n).
 
 - Original NanoVNA-D README: [doc/README-NanoVNA-D.md](doc/README-NanoVNA-D.md).
 
