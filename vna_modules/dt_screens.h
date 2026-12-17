@@ -20,6 +20,7 @@
 #ifndef DT_RES_MARK
 #define DT_RES_MARK           // the Smith and R + jX charts mark where X crosses zero (#76)
 #endif
+#define DT_CHOKE_JIG          // Choke Check takes the jig out (JIG: the leads joined, then apart)
 #endif
 
 typedef struct {

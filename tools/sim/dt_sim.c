@@ -251,7 +251,9 @@ static void lcd_bulk(int x, int y, int w, int h) {
 //------------------------------------------------------------------------------
 enum { PART_ANTENNA, PART_OPEN, PART_SHORT, PART_LOAD, PART_NOTHING, PART_CABLE,
        // between PORT 1 and PORT 2:
-       PART_THRU, PART_BPF, PART_LPF, PART_HPF, PART_NOTCH, PART_CHOKE, PART_FLAT };
+       PART_THRU, PART_BPF, PART_LPF, PART_HPF, PART_NOTCH, PART_CHOKE, PART_FLAT,
+       // a choke jig's leads (jig_l) joined, apart (jig_c across the gap), and the choke in it
+       PART_JIG, PART_JIG_APART, PART_CHOKE_JIG };
 // Cable on PORT 1: length, velocity factor, far end (+1 open, -1 short, 0.1 an antenna), loss k*sqrt(MHz) dB per 10 m
 static double cab_len = 10, cab_vf = 0.78, cab_end = 1, cab_k = 0.05, cab_z0 = 50; static int cab_disp;
 static int attached = PART_ANTENNA;
@@ -269,7 +271,15 @@ static double complex antenna_gamma(double f) {
 // looks like when its shield joins the two center pins); flat: an attenuator or an amplifier.
 static double bpf_fc = 7.15e6, bpf_bw = 0.56e6, bpf_il = 0.6, lpf_fc = 32e6, hpf_fc = 1.8e6, notch_fc = 14.2e6;
 static double choke_f0 = 14e6, choke_r = 6000, choke_q = 1.2, flat_db = -10, thru_delay = 0.8e-9;
+static double jig_l = 0.15e-6, jig_c = 0.4e-12;
+static double complex jig_z(int part, double f) {     // the series impedance between the ports
+  double w = 2 * M_PI * f;
+  double complex zl = I * w * jig_l, zc = 1.0 / (I * w * jig_c);
+  double complex z = choke_r / (1 + I * choke_q * (f / choke_f0 - choke_f0 / f));
+  return part == PART_JIG ? zl : part == PART_JIG_APART ? zl + zc : zl + 1.0 / (1.0 / z + 1.0 / zc);
+}
 static double complex part_s21(int part, double f) {
+  if (part >= PART_JIG) return 100.0 / (100.0 + jig_z(part, f));
   double floor = pow(10, -80 / 20.0), m;
   switch (part) {
     case PART_THRU:  return cexp(-I * 2 * M_PI * f * thru_delay);
@@ -285,6 +295,7 @@ static double complex part_s21(int part, double f) {
   return m * cexp(-I * 2 * M_PI * f * 2e-9);
 }
 static double complex part_gamma(int part, double f) {
+  if (part >= PART_JIG) { double complex z = jig_z(part, f); return z / (100.0 + z); }
   if (part >= PART_THRU) { double m = cabs(part_s21(part, f)); return m >= 1 ? 0 : sqrt(1 - m * m) * cexp(-I * 2 * M_PI * f * 1e-9); }
   switch (part) {
     case PART_OPEN: case PART_NOTHING: return 1;
@@ -2910,11 +2921,43 @@ int main(int argc, char **argv) {
     expect(b, !strcmp(M.items[5].value, "\x81" "36 dB") && !strcmp(M.items[10].value, "\x81" "23 dB") && !strcmp(M.items[11].value, "\x81" "14 dB"));
     for (int i = 0; i < 11; i++) jog(1);
     dt_build_model();
-    // 482 ohm really: the THRU cable's 0.8 ns, which the choke does not have, is 42 degrees of
-    // phase on 2m. The dB stays right; the impedance does not (no jig correction).
-    snprintf(b, sizeof b, "on 2m the note gives its impedance, 15%% off: \"%s\"", M.note ? M.note : "-");
-    expect(b, U.sel == 11 && M.note && !strcmp(M.note, "2m: about 552 " OHM ". 30 dB or more is good."));
+    // The THRU cable's 0.8 ns, which the choke does not have, is 42 degrees of phase on 2m: the dB
+    // stays right, but R comes out below zero (|Z| 552, really 482), so it says the jig is in the way
+    snprintf(b, sizeof b, "on 2m R is below zero, and the note says why: \"%s\"", M.note ? M.note : "-");
+    expect(b, U.sel == 11 && (U.ck_bad >> 11 & 1) && M.items[11].value_warn && M.note && !strcmp(M.note, "2m: the jig's leads upset this. Press JIG, or shorten them."));
     dt_render(); expect("twelve rows fit, note and all", !dt_gfx_overflow()); shot("choke_vhf_measured");
+
+    // The jig: leads of 0.15 uH, and 0.4 pF across the gap between them
+    attached = PART_CHOKE_JIG; keyl("MEASURE"); dt_build_model();
+    snprintf(b, sizeof b, "in the jig, nothing taken out: 20m %s %u, 6m %s %u, 2m %s %u ohm", M.items[5].value, (unsigned)U.multi_f[5],
+             M.items[10].value, (unsigned)U.multi_f[10], M.items[11].value, (unsigned)U.multi_f[11]);
+    expect(b, !strcmp(M.keys[4], "JIG"));
+    keyl("JIG"); dt_build_model();
+    expect("JIG: join the leads, then JIG", U.ck_step == 1 && M.note && strstr(M.note, "join the two leads"));
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("choke_jig_join");
+    attached = PART_JIG; keyl("JIG"); dt_build_model();
+    expect("joined, both groups: now part them (MEASURE skips it)", U.ck_step == 2 && (U.ck_jig & 3) == 3 && M.note && strstr(M.note, "part the leads"));
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("choke_jig_apart");
+    attached = PART_JIG_APART; keyl("JIG");
+    expect("apart: kept for both groups, nothing amiss", U.ck_step == 0 && (U.ck_jig & 3) == 3 && dt_ck_jig[11][2][0] != 0 && !U.ck_bad);
+    attached = PART_CHOKE_JIG; keyl("MEASURE"); dt_build_model();
+    snprintf(b, sizeof b, "the jig taken out: 20m %s %u, 6m %s %u, 2m %s %u ohm (true 6.0 k, 1409, 482)", M.items[5].value, (unsigned)U.multi_f[5],
+             M.items[10].value, (unsigned)U.multi_f[10], M.items[11].value, (unsigned)U.multi_f[11]);
+    expect(b, !strcmp(M.items[5].value, "\x81" "36 dB") && !strcmp(M.items[10].value, "\x81" "23 dB") && !strcmp(M.items[11].value, "\x81" "14 dB") &&
+           abs((int)U.multi_f[5] - 6000) < 30 && abs((int)U.multi_f[10] - 1409) < 5 && abs((int)U.multi_f[11] - 482) < 3);
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("choke_jig_measured");
+    keyl("JIG"); attached = PART_JIG; keyl("JIG"); keyl("MEASURE");       // the open step skipped
+    attached = PART_CHOKE_JIG; keyl("MEASURE"); dt_build_model();
+    snprintf(b, sizeof b, "without the leads apart, 2m reads %u ohm: the gap's 0.4 pF is beside it", (unsigned)U.multi_f[11]);
+    expect(b, (U.ck_jig & 3) == 3 && dt_ck_jig[11][2][0] == 0 && abs((int)U.multi_f[11] - 482) > 3 && abs((int)U.multi_f[5] - 6000) < 300);
+    // Long leads: 1.5 uH and 3 pF
+    jig_l = 1.5e-6; jig_c = 3e-12;
+    keyl("JIG"); attached = PART_JIG; keyl("JIG"); attached = PART_JIG_APART; keyl("JIG");
+    attached = PART_CHOKE_JIG; keyl("MEASURE"); dt_build_model();
+    snprintf(b, sizeof b, "long leads: the rows it warns on (bits %03x), on 2m among them, and says so", U.ck_bad);
+    expect(b, (U.ck_bad >> 11 & 1) && !(U.ck_bad & 0x1ff) && M.items[11].value_warn && !M.items[11].stars && M.note && strstr(M.note, "2m: the jig's leads"));
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("choke_jig_long");
+    jig_l = 0.15e-6; jig_c = 0.4e-12; U.ck_jig = 0; U.ck_bad = 0;
     attached = PART_ANTENNA; keyl("BACK");
     slots[0]._cal_status &= (uint16_t)~CALSTAT_ET;         // HF ALL without the THRU step
     dt_go(V_ADV, A_CHOKE); push(); dt_build_model();

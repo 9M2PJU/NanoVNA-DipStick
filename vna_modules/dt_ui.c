@@ -269,6 +269,11 @@ static struct {
   uint8_t s21_wide;                    // Loss / Gain shows the wide sweep
   uint8_t s21_need;                    // as M.s21_need, for the screen that is open
   uint8_t fl_state, fl_busy;           // Filter Check: 0 not measured, 1 measured
+#ifdef DT_CHOKE_JIG
+  uint8_t ck_step;                     // Choke Check's JIG: 0 not asked, 1 join the leads, 2 part them
+  uint8_t ck_jig;                      // bit g: group g's jig measured with its leads joined
+  uint16_t ck_bad;                     // rows where the jig was not fit to measure with
+#endif
   uint8_t fl_inside;
   dt_filter_t fl;
   float fl_loss, fl_blk[3];
@@ -663,6 +668,9 @@ static const char *dt_help_text(uint8_t view) {
   case V_CHOKE:    return "#CHOKE CHECK\nHow much a common-mode choke blocks on each band, 160m to 10m on HF ALL and 6m and 2m on VHF/UHF. More dB down is better: 30 dB is about 3 k" OHM ", a good choke.\n"
                           "#CONNECTING IT\nThe signal must go through the SHIELD, not the inside of the coax. Join the shield at one end of the choke to the center pin of PORT 1, and the shield at the other end to the center pin of PORT 2.\n"
                           "Two short clip leads will do. For a choke wound with two wires, join both wires together at each end.\n"
+#ifdef DT_CHOKE_JIG
+                          "#THE JIG\nOn 6m and 2m the leads are part of what is measured. JIG takes them out: join them, press JIG, part them, press JIG.\n"
+#endif
                           "Select a band to see its curve in Loss / Gain.";
 #endif
   case V_CHART:
@@ -1167,7 +1175,7 @@ static void dt_build_model(void) {
     break;
   }
   case V_CHOKE: {
-    static char note[48];
+    static char note[64];
     M.screen = DT_SCR_MENU; M.title = "CHOKE CHECK";
     M.s21_need = U.s21_need = dt_s21_need();      // for the highlighted row's group
     for (int i = 0; i < U.multi_n; i++) {
@@ -1185,6 +1193,9 @@ static void dt_build_model(void) {
       M.items[i].stars = db <= -33 ? 5 : db <= -30 ? 4 : db <= -25 ? 3 : db <= -20 ? 2 : db <= -10 ? 1 : 0;
       M.items[i].value_good = db <= -30;                          // good: green
       M.items[i].value_warn = db > -20 ? 3 : db > -30 ? 2 : 0;    // 2 okay: yellow, 3 not effective: red (build_list)
+#ifdef DT_CHOKE_JIG
+      if (U.ck_bad >> i & 1) { M.items[i].stars = 0; M.items[i].value_good = 0; M.items[i].value_warn = 1; }
+#endif
     }
     M.n_items = U.multi_n;
     M.note = "Connect the choke between PORT 1 and PORT 2, then press MEASURE. Tap the title for how.";
@@ -1196,6 +1207,14 @@ static void dt_build_model(void) {
       dt_cat(dt_cat(dt_cat(note, "Calibrate "), dt_cal_ranges[U.sel >= DT_CHOKE_HF].name), " first. Press CAL.");
       M.note = note;
     }
+#ifdef DT_CHOKE_JIG
+    else if (U.ck_step) M.note = U.ck_step == 1 ? "JIG: join the two leads where the choke goes, then press JIG."
+                                                : "Now part the leads as far as the choke's ends, then press JIG. MEASURE skips this.";
+    else if (U.sel < U.multi_n && (U.ck_bad >> U.sel & 1)) {
+      dt_cat(dt_cat(note, dt_bands[DT_CHOKE_FIRST + U.sel].name), ": the jig's leads upset this. Press JIG, or shorten them.");
+      M.note = note;
+    }
+#endif
     else if (U.sel < U.multi_n && U.multi_state[U.sel] == 1) {   // "20m: about 6.2 k ohm. 30 dB or more is a good choke."
       char *t = dt_cat(dt_cat(note, dt_bands[DT_CHOKE_FIRST + U.sel].name), ": about ");
       freq_t z = U.multi_f[U.sel];
@@ -1205,6 +1224,9 @@ static void dt_build_model(void) {
       M.note = note;
     }
     dt_set_keys("BACK", "UP", "DOWN", !U.s21_need ? "MEASURE" : U.s21_need == 1 ? "THRU" : "CAL");
+#ifdef DT_CHOKE_JIG
+    if (!U.s21_need) M.keys[4] = "JIG";
+#endif
     break;
   }
 #endif
@@ -2222,8 +2244,19 @@ static void dt_filter_measure(void) {
 // Choke Check: the loss through the choke at the middle of every HF band, from one sweep per
 // calibration (as a rule one: HF ALL with the THRU step). A choke between the two center pins is
 // an impedance Z in series in a 100 ohm loop, so S21 = 100 / (100 + Z): 30 dB down is about 3 k ohm.
-static void dt_choke_measure(void) {
-  dt_choke_reset();
+#ifdef DT_CHOKE_JIG
+// The jig, kept at each row's point: [0] S21 and [1] S11 with the leads joined, [2] S21 with them apart
+static float dt_ck_jig[DT_CHOKE_N][3][2];
+static void dt_cdiv(const float *a, const float *b, float *o) {   // o = a / b
+  float d = b[0] * b[0] + b[1] * b[1] + 1e-18f;
+  float re = (a[0] * b[0] + a[1] * b[1]) / d;
+  o[1] = (a[1] * b[0] - a[0] * b[1]) / d; o[0] = re;
+}
+static const float dt_ck_none[3][2] = {{1, 0}, {0, 0}, {0, 0}};   // no jig measured: nothing taken out
+#endif
+// step 0: the choke; with DT_CHOKE_JIG, 1: the jig with its leads joined, 2: apart
+static void dt_choke_measure(int step) {
+  if (!step) dt_choke_reset();
   U.multi_busy = 1;
   dt_render();
   for (int i = 0; i < U.multi_n; i++) {
@@ -2236,11 +2269,50 @@ static void dt_choke_measure(void) {
       dt_sweep_now(gl, gh, SWEEP_POINTS_MAX);
     }
     freq_t c = dt_band_lo(b) / 2 + dt_band_hi(b) / 2;
-    U.multi_swr[i] = dt_s21_db_at(c);
-    int k = (int)((uint64_t)(c - gl) * (unsigned)(sweep_points - 1) / (gh - gl));
-    float re = measured[1][k][0], im = measured[1][k][1], p = re * re + im * im;
+    int k = (int)(((uint64_t)(c - gl) * (unsigned)(sweep_points - 1) + (gh - gl) / 2) / (gh - gl));
+    float sv[2] = {measured[1][k][0], measured[1][k][1]};
+#ifdef DT_CHOKE_JIG
+    float (*j)[2] = dt_ck_jig[i];
+    if (step) {                                    // keep the jig's point
+      float o[2];
+      if (step == 1) {
+        j[0][0] = sv[0]; j[0][1] = sv[1]; j[1][0] = measured[0][k][0]; j[1][1] = measured[0][k][1];
+        j[2][0] = j[2][1] = 0;                     // apart: not yet
+        U.ck_jig |= 1 << g;
+        U.ck_bad &= ~(1 << i);
+        if (!(sv[0] * sv[0] + sv[1] * sv[1] > 0.0025f)) U.ck_jig &= ~(1 << g);   // under 0.05: the leads were not joined
+      } else {
+        dt_cdiv(sv, j[0], o);
+        float a = o[0] * o[0] + o[1] * o[1];
+        // Over 0.15 (1.7 pF on 2m) the leads couple or resonate: no small admittance beside the choke
+        if (a > 0.0225f) U.ck_bad |= 1 << i;
+        if (a < 0.49f) { j[2][0] = sv[0]; j[2][1] = sv[1]; }   // 0.7 or more: the leads were still joined
+      }
+      continue;
+    }
+    // The choke is in series between the ports, with PORT 2 and the leads (Zl) after it, so its
+    // S21 = (50 + Zl) / (50 + Zl + Z). Divided by the joined jig's, s / (1 - s) is (50 + Zl) / Z.
+    // What gets across the leads apart is an admittance beside the choke's, so it comes off, and
+    // 1 - S11 of the joined jig, 100 / (50 + Zl), leaves y = 100 / Z.
+    if (!(U.ck_jig >> g & 1)) j = (float (*)[2])dt_ck_none;
+    float y[2], d[2], o[2];
+    dt_cdiv(sv, j[0], sv);
+    d[0] = 1 - sv[0]; d[1] = -sv[1]; dt_cdiv(sv, d, y);
+    dt_cdiv(j[2], j[0], o);
+    d[0] = 1 - o[0]; d[1] = -o[1]; dt_cdiv(o, d, o);
+    y[0] -= o[0]; y[1] -= o[1];
+    d[0] = 1 - j[1][0]; d[1] = -j[1][1];
+    sv[0] = y[0] * d[0] - y[1] * d[1]; sv[1] = y[0] * d[1] + y[1] * d[0];
+    float p = sv[0] * sv[0] + sv[1] * sv[1] + 1e-12f;
+    float zr = 100.0f * sv[0] / p, zi = -100.0f * sv[1] / p;           // Z = 100 / y
+    if (zr < -5 && zr < -0.2f * fabsf(zi)) U.ck_bad |= 1 << i;       // R below 0: no choke does that, so it is the jig
+    U.multi_swr[i] = -vna_log10f_x_10(((100 + zr) * (100 + zr) + zi * zi) * 1e-4f);   // S21 = 100 / (100 + Z)
+#else
+    float p = sv[0] * sv[0] + sv[1] * sv[1];
     if (p < 1e-12f) p = 1e-12f;
-    float zr = 100.0f * (re / p - 1.0f), zi = 100.0f * im / p;       // Z = 100 (1 / S21 - 1)
+    U.multi_swr[i] = vna_log10f_x_10(p);
+    float zr = 100.0f * (sv[0] / p - 1.0f), zi = 100.0f * sv[1] / p;  // Z = 100 (1 / S21 - 1)
+#endif
     U.multi_f[i] = (freq_t)vna_sqrtf(zr * zr + zi * zi);
     U.multi_state[i] = 1;
   }
@@ -3033,7 +3105,12 @@ static void dt_key(int k) {
     if (k == 0) dt_back();
     else if (k < 3) dt_move(k == 1 ? -1 : 1);
     else if (U.s21_need) dt_s21_fix(V_CHOKE);
-    else dt_choke_measure();
+#ifdef DT_CHOKE_JIG
+    else if (k == 4) { if (U.ck_step) dt_choke_measure(U.ck_step); U.ck_step = U.ck_step < 2 ? U.ck_step + 1 : 0; U.dirty = true; }
+    else { U.ck_step = 0; dt_choke_measure(0); }
+#else
+    else dt_choke_measure(0);
+#endif
     break;
 #endif
   case V_CHART:
