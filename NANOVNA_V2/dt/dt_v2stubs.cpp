@@ -17,3 +17,7 @@ void update_grid(void) {}
 void plot_into_index(complexf measured[2][SWEEP_POINTS_MAX]) { (void)measured; }
 void force_set_markmap(void) {}
 void draw_all_cells(bool flush_markmap) { (void)flush_markmap; }
+
+// The firmware never exits, so static destructors never run. Registering them
+// costs newlib's 400-byte atexit table in RAM; this stub drops it.
+extern "C" int __aeabi_atexit(void *, void (*)(void *), void *) { return 0; }
