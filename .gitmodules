@@ -1,0 +1,6 @@
+[submodule "NANOVNA_V2/mculib"]
+	path = NANOVNA_V2/mculib
+	url = https://github.com/gabriel-tenma-white/mculib.git
+[submodule "NANOVNA_V2/libopencm3"]
+	path = NANOVNA_V2/libopencm3
+	url = https://github.com/nanovna/libopencm3-gd32f3.git

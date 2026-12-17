@@ -150,3 +150,37 @@ jobs:
             tools/sim/out/
             tools/sim/out_lite/
           retention-days: 14
+
+  # On its own because it needs the two submodules; nothing else here does
+  nanovna-v2:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+
+      - name: Install the ARM toolchain
+        # The download can hang: stop it after 5 minutes and try again, up to 3 times.
+        timeout-minutes: 16
+        run: |
+          for try in 1 2 3; do
+            if sudo timeout -k 10 300 sh -c 'apt-get update && apt-get install -y gcc-arm-none-eabi'; then
+              exit 0
+            fi
+            echo "Attempt $try did not finish"
+            sudo dpkg --configure -a || true
+          done
+          exit 1
+
+      - name: Build NanoVNA V2_2 (4" SAA-2N) firmware
+        run: |
+          make -C NANOVNA_V2 -j"$(nproc)"
+          echo "### NanoVNA V2" >> "$GITHUB_STEP_SUMMARY"
+          echo "- V2_2 4 inch: $(stat -c %s NANOVNA_V2/build/NanoVNA-V2_2-4inch_DipStick-*.bin) bytes (limit 180224)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the firmware
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: firmware-nanovna-v2
+          path: NANOVNA_V2/build/*.bin
+          retention-days: 14
