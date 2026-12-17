@@ -662,9 +662,34 @@ like this going.
 
 ### Licenses and sources
 
-- Text: Atkinson Hyperlegible by the Braille Institute (SIL Open Font
-  License 1.1), converted to bitmaps; Ohm sign from DejaVu Sans. See
-  `vna_modules/FONTS-LICENSE.md`.
+DipStick is free software under the GNU General Public License, version 3 or
+later ([LICENSE](LICENSE)), like NanoVNA-D. Every firmware file on the
+[releases page](https://github.com/HamRadioDude/NanoVNA-DipStick/releases)
+is built from the tagged commit of its release, so the exact source of any
+file is always here.
+
+What DipStick builds on, and under which licence:
+
+| Part | Licence | Where |
+|---|---|---|
+| NanoVNA-D by DiSlord, from the original NanoVNA by edy555 | GPL v3 or later | this repository (copyright headers kept in each file) |
+| ChibiOS (H4 and Lite) | GPL v3 (RT) and Apache 2.0 (HAL) | `ChibiOS/` |
+| FatFs (SD card) | FatFs licence (BSD style) | `FatFs/` |
+| The original NanoVNA-F's radio code, from the maker's public source | GPL v3 or later | `NANOVNA_F/` |
+| NanoVNA V2 port (ukbodypilot) | see [NANOVNA_V2/README.md](NANOVNA_V2/README.md#licences-and-credits) | `NANOVNA_V2/` |
+| Text: Atkinson Hyperlegible by the Braille Institute, Ohm sign from DejaVu Sans | SIL Open Font License 1.1 | `vna_modules/FONTS-LICENSE.md` |
+
+**The Windows kits** also contain two programs that are not part of DipStick,
+included unchanged from the official dfu-util 0.11 Windows binaries:
+**dfu-util** (GPL v2 or later) and **libusb** 1.0.24 (LGPL v2.1 or later). Each
+kit carries both licences. Their source code, in the exact versions included,
+is on the [third-party sources](https://github.com/HamRadioDude/NanoVNA-DipStick/releases/tag/third-party-sources)
+release.
+
+**The NanoVNA V2 port** builds on mculib, which has no licence yet. Until
+that is settled or mculib is replaced, no NanoVNA V2 firmware is released
+from this repository.
+
 - Original NanoVNA-D README: [doc/README-NanoVNA-D.md](doc/README-NanoVNA-D.md).
 
 Not affiliated with RigExpert or any analyzer maker. Use at your own risk;

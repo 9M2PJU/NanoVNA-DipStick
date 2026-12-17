@@ -52,12 +52,15 @@ dfu-util.exe, libusb-1.0.dll
                            dfu-util 0.11, the program that talks to the H's
                            update mode. Not part of DipStick: see below.
 dfu-util-COPYING.txt       The licence dfu-util comes under.
+libusb-COPYING.txt         The licence libusb comes under.
 
 dfu-util is free software under the GNU General Public License, version 2 or
-later, by the dfu-util developers. Source and binaries:
-  https://dfu-util.sourceforge.net/
-libusb is free software under the GNU Lesser General Public License, version
-2.1 or later. Source: https://libusb.info/
+later, by the dfu-util developers (https://dfu-util.sourceforge.net/).
+libusb 1.0.24 is free software under the GNU Lesser General Public License,
+version 2.1 or later (https://libusb.info/).
+The source code of both, in the exact versions included here, is on this
+project's releases page:
+  https://github.com/HamRadioDude/NanoVNA-DipStick/releases/tag/third-party-sources
 They are included unchanged, from the official dfu-util 0.11 Windows binaries (64-bit).
 The archive they came from, dfu-util-0.11-binaries.tar.xz, has SHA-256
 6450de30a7dcd8d8c1273f43f0b153f054fd24d85f7f38296b1ad8edbd2ddb25

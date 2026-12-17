@@ -97,6 +97,11 @@ of six register sets. DipStick V0.12 and later does the same:
 | `xx82xx` | NT35510-type set | No |
 | anything else | The first panel's set, as V0.11 and earlier did | |
 
+Where these values come from: they are the register settings the stock
+firmware sends to each screen at start-up, read out of it so that DipStick
+sets each panel up exactly as the unit's own firmware does. They are hardware
+settings for the screen chips, not program code.
+
 If your unit shows `LCD:008000` and the picture is wrong, look on the update
 drive for a file called `lcd.txt`. If it is there, switch on holding the right
 key and say in your report whether that fixed it.
