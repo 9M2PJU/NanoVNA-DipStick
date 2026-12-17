@@ -67,9 +67,10 @@ uint32_t cpu_hz = 8000000;
  * after at least half a cycle one way, and is handed on as a short press of the left or right key,
  * which is what the screens already understand. */
 #define SCB_CPUID_F1 REG(0xE000ED00)
+#define SCB_ICSR_F1  REG(0xE000ED04)
 static uint8_t  enc_on, enc_prev = 3, enc_vkey;
 static int8_t   enc_acc;
-#define ENC_QUEUE 2                                  /* steps that may wait: 2 x 80 ms at most after the knob stops */
+#define ENC_QUEUE 1                                  /* steps that may wait: 1 x 80 ms at most after the knob stops */
 static volatile int8_t enc_pending;                  /* written by the interrupt and by buttons() */
 static uint32_t enc_t;
 static void enc_sample(void) {
@@ -81,8 +82,9 @@ static void enc_sample(void) {
   enc_prev = cur;
   if (cur == 3) {
     /* At most ENC_QUEUE steps wait to be handed on, so the screen stops within a fraction of a second
-       of the knob stopping (test 5 kept up to 8, 80 ms each: owners saw it carry on, issue #53). A turn
-       the other way drops what was waiting and counts from there. */
+       of the knob stopping (test 5 kept up to 8, 80 ms each: owners saw it carry on, issue #53; test 6
+       kept 2, and owners still saw two steps after they stopped, issue #52). A turn the other way drops
+       what was waiting and counts from there. */
     if (enc_acc >= 2) enc_pending = enc_pending < 0 ? 1 : (enc_pending < ENC_QUEUE ? enc_pending + 1 : ENC_QUEUE);
     else if (enc_acc <= -2) enc_pending = enc_pending > 0 ? -1 : (enc_pending > -ENC_QUEUE ? enc_pending - 1 : -ENC_QUEUE);
     enc_acc = 0;
@@ -220,6 +222,10 @@ void hw_gpio_init(void) {
     delay_ms(2);                                       /* let the pull-ups settle before the first sample */
     enc_prev = (uint8_t)((((G_IDR(GPIOC) >> 7) & 1) << 1) | ((G_IDR(GPIOC) >> 9) & 1));
     SYST_CSR |= 2;                                     /* SysTick interrupt: once a millisecond */
+    /* The bootloader can leave its timer tick or its task switch pending, and either would run the
+       moment interrupts go on (found by inksmudge16 on a DeepVNA 101, issue #52, pull request #299).
+       Clear both; anything else that still turns up is switched off and ignored (startup.c). */
+    SCB_ICSR_F1 = (1u << 25) | (1u << 27);             /* PENDSTCLR, PENDSVCLR */
     __asm volatile ("cpsie i");                        /* main() cleared every other interrupt source */
   }
 #endif
@@ -624,9 +630,15 @@ void bat_init(void) {
   PIN_HI(GPIOA, 15);
   delay_ms(20);
   bat_sw_mv[1] = (uint16_t)bat_pin_mv();
-  if (bat_sw_mv[0] > bat_sw_mv[1]) PIN_LO(GPIOA, 15);
+  /* Hardware 3.2 (the knob board, told apart by its processor above): PA15 stays high, as the stock
+     firmware 1.0.5 drives it (found by inksmudge16, issue #52). Test 6 still picked the higher reading
+     there, and an owner saw the gauge stay at 100% (issue #52). */
+  if (bat_sw_mv[0] > bat_sw_mv[1] && !enc_on) PIN_LO(GPIOA, 15);
 #endif
 }
+#ifdef DT_F1
+int hw_f1_is_32(void) { return enc_on; }
+#endif
 int bat_pin_mv(void) {
   int sum = 0;
   for (int k = 0; k < 16; k++) {
