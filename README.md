@@ -77,10 +77,10 @@ everything works counts as much as a bug report.
 | If you own | This would help | Report it on |
 |---|---|---|
 | An H4 | Try [DT-2.0 test 6](../../releases/tag/DT-2.0-test6). Or try an SD card formatted exFAT on the [DT-1.17.1 test file](../../releases/tag/DT-1.17.1-test1) | [#147](../../issues/147), [#277](../../issues/277) |
-| A 2.8" H | Try [Lite 0.17 test 1](../../releases/tag/lite-0.17-test1) | [#218](../../issues/218) |
+| A 2.8" H | Try [Lite 0.18 test 3](../../releases/tag/lite-0.18-test3) | [#218](../../issues/218) |
 | A NanoVNA-F V2 with a Rev.C or C3 board | Tell us your screen ID and run a test file | [#214](../../issues/214), [#240](../../issues/240) |
-| A NanoVNA-F V3 | Run [V0.2](../../releases/tag/fv3-0.2) and say what works | [#53](../../issues/53) |
-| An original NanoVNA-F or a DeepVNA 101 | Try [V0.2 test 5](../../releases/tag/f-0.2-test5), above all on hardware 3.1 with bootloader v2.0.1 | [#52](../../issues/52) |
+| A NanoVNA-F V3 | Try [V0.3 test 1](../../releases/tag/fv3-0.3-test1) and go through its checklist | [#296](../../issues/296) |
+| An original NanoVNA-F or a DeepVNA 101 | Run [V0.2](../../releases/tag/f-0.2) and say what works. Colors inverted? Run the [check file](../../releases/tag/f-check-1) | [#52](../../issues/52) |
 | A LiteVNA 64 | Try [V0.1 test 1](../../releases/tag/litevna64-0.1-test1), after reading its warning about going back to the stock firmware | [#25](../../issues/25) |
 | An H4 PLUS | Say you would run a test file when there is one | [#223](../../issues/223) |
 
@@ -223,21 +223,23 @@ about the board.
 ## Other hardware: the original NanoVNA-F (experimental)
 
 Have the **original NanoVNA-F** (the 4.3" unit by BH5HNU / Deepelec, also sold as the
-**DeepVNA 101**)? It has its own DipStick build, **V0.1**, a pre-release on the
-[Releases](../../releases) page: `NanoVNA-F_DipStick-V0.1.bin`. It has the same screens as
-the F V2 build and covers 50 kHz to 1.3 GHz. It is **not** for the NanoVNA-F V2 or V3.
+**DeepVNA 101**)? It has its own DipStick build, **[V0.2](../../releases/tag/f-0.2)**:
+`NanoVNA-F_DipStick-V0.2.bin`. It has the same screens as the F V2 build and covers 50 kHz
+to 1.3 GHz. It is **not** for the NanoVNA-F V2 or V3.
 
 Nobody on the project owns one, so it was built from the maker's published source
 ([flyoob/NanoVNA-F](https://github.com/flyoob/NanoVNA-F), GPL v3) and tested by its owners.
 On the first day it ran on six units, hardware 2.3, 3.1 and 3.2: calibration, a 50 ohm
 load, and antennas compared against a RigExpert, another NanoVNA and the stock firmware
 (tested by bazatheman0, rioent, R1ch1e-Lee, N7SIX, Flying-Pit and dylanmc, issue #52).
-Since then one owner has reported hardware 2.2 working as well (viamarit).
+Since then one owner has reported hardware 2.2 working as well (viamarit). V0.2 adds the
+knob and the battery gauge on hardware 3.2 (the DeepVNA 101 with the knob), and two 3.2
+units passed every check of its last test (Mikahertz and N7SIX).
 **Not working yet:** hardware 3.1 units whose bootloader says v2.0.1 and asks for `update2.bin`.
-Two owners got a black screen on those (issue #52), so check the bootloader version before
-installing. **Known on the DeepVNA 101 (hardware 3.2):** turning the knob does not work yet
-(pressing it does) and the battery shows 0%. The touch screen works and the measurements
-are right (reported by N7SIX). There is no USB link to PC programs yet.
+They have a different processor and need a port of their own, so check the bootloader version
+before installing. **Colors inverted** (a black background with green keys)? Run the
+[hardware check file](../../releases/tag/f-check-1) and post a photo of its screen in issue #52.
+There is no USB link to PC programs yet.
 
 Install it like the F V2 build: rename the file to `update.bin`, hold the middle key while
 switching on, copy it to the drive that appears. Details and how to go back to stock:
