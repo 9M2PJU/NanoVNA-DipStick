@@ -17,7 +17,7 @@ SRCS    = check.c ../NANOVNA_F_V2/hw.c ../NANOVNA_F_V2/startup.c ../NANOVNA_F_V2
 OUT     = build/NanoVNA-F_DipStick-check-$(VERSION)
 
 # The DipStick build itself (experimental, never run on a unit): make dipstick
-DS_VERSION = V0.2-test7
+DS_VERSION = V0.2
 DS_DEFS  = -DDT_V2 -DDT_FV2 -DDT_SCALE2=3 -DDT_FV2_REVC -DDT_F1
 DS_SRCS  = ../NANOVNA_F_V2/dipstick.c ../NANOVNA_F_V2/hw.c rf_f1.c si5351_f.c aic3204_f.c ../NANOVNA_F_V2/startup.c \
            ../NANOVNA_F_V2/dt_fonts_x15.c ../vna_modules/dt_screens.c ../vna_modules/dt_gfx.c
