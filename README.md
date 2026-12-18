@@ -40,11 +40,12 @@ account for any of this.
 **Or install from your browser** at
 [nanovna-dipstick.com](https://nanovna-dipstick.com). On an H4 or a 2.8" H it
 saves a backup of the unit first, then installs the same release files, from
-Chrome or Edge on a computer (not Firefox, Safari or a phone). On Windows it
-needs the WinUSB driver, and the site shows how to add it. For the
-NanoVNA-F V2 it gives you the `update.bin` file and walks you through copying
-it. The site is by RaveOfTheWaves, is not part of this project, and is still in
-beta.
+Chrome or Edge on a computer. On Windows the browser needs the WinUSB driver:
+run [Zadig](https://zadig.akeo.ie/), pick "STM32 BOOTLOADER", choose WinUSB,
+then Install Driver. A USB 2 hub helps if the computer has trouble finding the
+unit. For the NanoVNA-F V2 it gives you the `update.bin` file and walks you
+through copying it. The site is by RaveOfTheWaves, is not part of this project,
+and is still in beta.
 
 ### 3. Learn it
 
