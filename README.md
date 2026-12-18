@@ -37,6 +37,16 @@ back to what you had:
 On a Mac or on Linux, follow [Install](#install). You do not need a GitHub
 account for any of this.
 
+**Or install from your browser** at
+[nanovna-dipstick.com](https://nanovna-dipstick.com). On an H4 or a 2.8" H it
+saves a backup of the unit first, then installs the same release files, from
+Chrome or Edge on a computer. On Windows the browser needs the WinUSB driver:
+run [Zadig](https://zadig.akeo.ie/), pick "STM32 BOOTLOADER", choose WinUSB,
+then Install Driver. A USB 2 hub helps if the computer has trouble finding the
+unit. For the NanoVNA-F V2 it gives you the `update.bin` file and walks you
+through copying it. The site is by RaveOfTheWaves, is not part of this project,
+and is still in beta.
+
 ### 3. Learn it
 
 - The manuals have a picture of every screen:
@@ -45,6 +55,8 @@ account for any of this.
   [NanoVNA-F V2](doc/DipStick-FV2-User-Manual.pdf).
 - The videos are on [Dude Tested on YouTube](https://www.youtube.com/@DudeTested).
 - Quick answers are in the [FAQ](FAQ.md).
+- Try it without a NanoVNA: the [interactive demo](https://nanovna-dipstick.com/demo/)
+  runs DipStick's own code in your browser, on a simulated H4, 2.8" H or F V2.
 
 ### Stuck, or found a problem?
 
