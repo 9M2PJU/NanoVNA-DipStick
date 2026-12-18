@@ -52,6 +52,47 @@
 
 uint32_t cpu_hz = 8000000;
 
+#ifdef DT_F1
+/* ---- the knob on hardware 3.2 (DeepVNA 101) ----
+ * Hardware 2.2 and 3.1 have three keys on PC9, PC8 and PC7 that switch to 3.3 V, read with pull-downs.
+ * Hardware 3.2 keeps the press on PC8 but has a rotary encoder on PC7 and PC9 that switches to ground:
+ * owners' probe 3 showed PC7 and PC9 moving only while pulled up (issue #52). With pull-downs a turn
+ * can never show. The 3.2 board also has a different processor (its ID reads 410FC24x, a Cortex-M4,
+ * where the 3.1 reads 411FC231), and that is how the two are told apart here.
+ *
+ * Up to test 4 the two contacts were sampled only where the firmware waits and where the keys are
+ * read, and owners found that a fast spin lost steps (a sweep or a redraw leaves long gaps). Now
+ * the SysTick interrupt samples them once a millisecond, on hardware 3.2 only: every other board
+ * runs with interrupts off, as before. A turn is counted when both contacts are back at rest
+ * after at least half a cycle one way, and is handed on as a short press of the left or right key,
+ * which is what the screens already understand. */
+#define SCB_CPUID_F1 REG(0xE000ED00)
+#define SCB_ICSR_F1  REG(0xE000ED04)
+static uint8_t  enc_on, enc_prev = 3, enc_vkey;
+static int8_t   enc_acc;
+#define ENC_QUEUE 1                                  /* steps that may wait: 1 x 80 ms at most after the knob stops */
+static volatile int8_t enc_pending;                  /* written by the interrupt and by buttons() */
+static uint32_t enc_t;
+static void enc_sample(void) {
+  uint32_t idr = G_IDR(GPIOC);
+  uint8_t cur = (uint8_t)((((idr >> 7) & 1) << 1) | ((idr >> 9) & 1));     /* 3 = both contacts open */
+  if (cur == enc_prev) return;
+  static const int8_t step[16] = {0, -1, 1, 0, 1, 0, 0, -1, -1, 0, 0, 1, 0, 1, -1, 0};
+  enc_acc = (int8_t)(enc_acc + step[(enc_prev << 2) | cur]);
+  enc_prev = cur;
+  if (cur == 3) {
+    /* At most ENC_QUEUE steps wait to be handed on, so the screen stops within a fraction of a second
+       of the knob stopping (test 5 kept up to 8, 80 ms each: owners saw it carry on, issue #53; test 6
+       kept 2, and owners still saw two steps after they stopped, issue #52). A turn the other way drops
+       what was waiting and counts from there. */
+    if (enc_acc >= 2) enc_pending = enc_pending < 0 ? 1 : (enc_pending < ENC_QUEUE ? enc_pending + 1 : ENC_QUEUE);
+    else if (enc_acc <= -2) enc_pending = enc_pending > 0 ? -1 : (enc_pending > -ENC_QUEUE ? enc_pending - 1 : -ENC_QUEUE);
+    enc_acc = 0;
+  }
+}
+void SysTick_Handler(void) { enc_sample(); }         /* its vector is in startup.c; enabled for hardware 3.2 only */
+#endif
+
 void delay_ms(uint32_t ms) {
   while (ms--) {                      /* SysTick wraps once per millisecond; poll its flag */
     SYST_CVR = 0;
@@ -174,6 +215,20 @@ void hw_gpio_init(void) {
   /* Keys PC7, PC8, PC9: inputs with pull-down */
   G_BSRR(GPIOC) = (1u << (7 + 16)) | (1u << (8 + 16)) | (1u << (9 + 16));
   pin_mode(GPIOC, 7, PM_IN_PUD); pin_mode(GPIOC, 8, PM_IN_PUD); pin_mode(GPIOC, 9, PM_IN_PUD);
+#ifdef DT_F1
+  if ((SCB_CPUID_F1 & 0xFFF0u) == 0xC240u) {          /* hardware 3.2: encoder contacts to ground, pulled up */
+    PIN_HI(GPIOC, 7); PIN_HI(GPIOC, 9);
+    enc_on = 1;
+    delay_ms(2);                                       /* let the pull-ups settle before the first sample */
+    enc_prev = (uint8_t)((((G_IDR(GPIOC) >> 7) & 1) << 1) | ((G_IDR(GPIOC) >> 9) & 1));
+    SYST_CSR |= 2;                                     /* SysTick interrupt: once a millisecond */
+    /* The bootloader can leave its timer tick or its task switch pending, and either would run the
+       moment interrupts go on (found by inksmudge16 on a DeepVNA 101, issue #52, pull request #299).
+       Clear both; anything else that still turns up is switched off and ignored (startup.c). */
+    SCB_ICSR_F1 = (1u << 25) | (1u << 27);             /* PENDSTCLR, PENDSVCLR */
+    __asm volatile ("cpsie i");                        /* main() cleared every other interrupt source */
+  }
+#endif
   /* Touch chip select PD6 and flash chip select PE1: both idle (high) */
   PIN_HI(GPIOD, 6); pin_mode(GPIOD, 6, PM_OUT2);
   PIN_HI(GPIOE, 1); pin_mode(GPIOE, 1, PM_OUT2);
@@ -181,6 +236,19 @@ void hw_gpio_init(void) {
 
 int buttons(void) {
   uint32_t idr = G_IDR(GPIOC);
+#ifdef DT_F1
+  if (enc_on) {                                       /* a counted turn becomes a 40 ms key press, then 40 ms apart */
+    uint32_t t = now_ms();
+    if (enc_vkey) { if (t - enc_t >= 40) { enc_vkey = 0; enc_t = t; } }
+    else if (enc_pending && t - enc_t >= 40) {
+      __asm volatile ("cpsid i");                      /* the interrupt changes enc_pending too */
+      if (enc_pending > 0) { enc_vkey = BTN_RIGHT; enc_pending--; } else { enc_vkey = BTN_LEFT; enc_pending++; }
+      __asm volatile ("cpsie i");
+      enc_t = t;
+    }
+    return ((idr >> 8) & 1 ? BTN_MID : 0) | enc_vkey;
+  }
+#endif
   return ((idr >> 9) & 1 ? BTN_LEFT : 0) | ((idr >> 8) & 1 ? BTN_MID : 0) | ((idr >> 7) & 1 ? BTN_RIGHT : 0);
 }
 
@@ -535,6 +603,9 @@ int flash2_write(uint32_t addr, const void *data, uint32_t len) {
 #define ADC2_SQR1  REG(0x4001282C)
 #define ADC2_SQR3  REG(0x40012834)
 #define ADC2_DR    REG(0x4001284C)
+#ifdef DT_F1
+uint16_t bat_sw_mv[2];                                 /* battery pin in mV with PA15 low, and high */
+#endif
 void bat_init(void) {
   RCC_APB2ENR |= 1u << 10;
   pin_mode(GPIOC, 0, PM_ANALOG);
@@ -547,7 +618,27 @@ void bat_init(void) {
   wait_set(&ADC2_CR2, 1u << 3, 0, 200000);
   ADC2_CR2 |= 1u << 2;
   wait_set(&ADC2_CR2, 1u << 2, 0, 200000);
+#ifdef DT_F1
+  /* Hardware 3.1 and later: the battery divider goes through a transistor (Q2) that PA15 switches,
+   * so it does not drain the cell while the unit is off. Traced on a 3.1 board by Flying-Pit (issue
+   * #52). Which level switches it on is not certain: V0.2 test 1 drove PA15 high and two owners
+   * still read 0%. So try both and keep the one that gives the higher reading. On hardware 2.2 the
+   * divider is wired straight through, PA15 is not connected, and both read the same. */
+  PIN_LO(GPIOA, 15); pin_mode(GPIOA, 15, PM_OUT2);
+  delay_ms(20);
+  bat_sw_mv[0] = (uint16_t)bat_pin_mv();
+  PIN_HI(GPIOA, 15);
+  delay_ms(20);
+  bat_sw_mv[1] = (uint16_t)bat_pin_mv();
+  /* Hardware 3.2 (the knob board, told apart by its processor above): PA15 stays high, as the stock
+     firmware 1.0.5 drives it (found by inksmudge16, issue #52). Test 6 still picked the higher reading
+     there, and an owner saw the gauge stay at 100% (issue #52). */
+  if (bat_sw_mv[0] > bat_sw_mv[1] && !enc_on) PIN_LO(GPIOA, 15);
+#endif
 }
+#ifdef DT_F1
+int hw_f1_is_32(void) { return enc_on; }
+#endif
 int bat_pin_mv(void) {
   int sum = 0;
   for (int k = 0; k < 16; k++) {
