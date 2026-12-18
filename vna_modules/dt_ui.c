@@ -2819,6 +2819,20 @@ static void dt_select(void) {
   }
 }
 
+// Where the jog sets a value rather than moving through a list: a frequency, a marker, a
+// length or a custom velocity factor. dt_move() takes +1 as both "down the list" and "more",
+// which made the wheel that moves a list up lower a value (issue #315). On these screens the
+// jog's direction is turned round, so rolling the wheel up moves a list up and a value up.
+// The keys (-, +, UP, DOWN) call dt_move() directly and are not affected.
+static bool dt_jog_sets_value(void) {
+  switch (U.view) {
+  case V_TUNE: case V_CHECK: case V_CHART: return true;
+  case V_COAXT: return U.cx_step == 0;
+  case V_CABLE: return !U.vf_edit && !U.cab_pick && dt_vf_on();
+  default: return false;
+  }
+}
+
 static void dt_move(int dir) {
   if (U.view == V_TUNE) { dt_tune_move(dir); return; }
   if (U.view == V_COAXT) {                         // jog sets the real length
@@ -3184,6 +3198,7 @@ static void dt_ui_input(void) {
     int d = (status & EVT_UP) ? 1 : (status & EVT_DOWN) ? -1 : 0;
     if (DT_CFG_FLAGS & DT_FLAG_ROT_ALT) d = -d;
     if (DT_CFG_FLAGS & DT_FLAG_JOG_REV) d = -d;
+    if (d && dt_jog_sets_value()) d = -d;          // up the list = up the value (issue #315)
     if (d) { dt_move(d); dt_jog_hold(d); }
   }
   if (operation_requested & OP_TOUCH) {
