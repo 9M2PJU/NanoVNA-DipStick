@@ -53,6 +53,22 @@ in place, and you go back to the stock firmware the same way.
 
 Like any third-party firmware, you install it at your own risk.
 
+## Can I install from my browser instead?
+
+Yes, at [nanovna-dipstick.com](https://nanovna-dipstick.com), made by
+RaveOfTheWaves of the DipStick team and still in beta. It runs in Chrome or
+Edge on a computer.
+
+- **H4 and 2.8" H:** it saves a backup of the unit, calibrations included, to
+  your computer first. It checks each file before writing it, and reads the
+  unit back afterwards to make sure the write is right. On Windows the browser
+  needs the same WinUSB driver as the kit: see the Zadig steps.
+- **F V2:** it gives you `update.bin` and walks you through copying it to the
+  unit's update drive.
+
+Problems with the site itself go to RaveOfTheWaves's installer project, linked
+at the bottom of the site.
+
 ## How do I go back to the stock firmware?
 
 Flash the backup you made before installing, the same way you flashed

@@ -32,6 +32,12 @@ If the kit can't find the H, Windows needs a driver first: see the Zadig steps
 under **Step 4** below. The rest of this guide is the same thing done by hand,
 and is the way to go on a Mac or Linux.
 
+**Or install from your browser** at
+[nanovna-dipstick.com](https://nanovna-dipstick.com), made by RaveOfTheWaves of
+the DipStick team and still in beta. It backs up the H first, then installs the
+same release files, from Chrome or Edge on a computer. On Windows it needs the
+same driver as the kit.
+
 ---
 
 ## What you need

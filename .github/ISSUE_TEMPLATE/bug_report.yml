@@ -60,6 +60,18 @@ body:
       description: The full name of the file you downloaded, before any renaming (for example NanoVNA-H4_DT-1.12.bin).
     validations:
       required: true
+  - type: dropdown
+    id: how
+    attributes:
+      label: How did you install it?
+      options:
+        - The Windows kit (install.bat)
+        - The browser installer at nanovna-dipstick.com
+        - dfu-util, typed by hand
+        - Another web installer
+        - STM32CubeProgrammer
+        - The F V2 update drive (update.bin)
+        - Something else
   - type: input
     id: nvm
     attributes:

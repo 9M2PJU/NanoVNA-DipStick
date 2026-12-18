@@ -27,6 +27,7 @@ Reply in the version's Release test issue. Copy this and fill it in:
 File: (full name of the file you installed)
 Hardware version: (back label, for example 3.6_MS; on an F V2 the board, Rev.C or Rev.D)
 Updated from: (for example Lite 0.15, or stock)
+Installed with: (the Windows kit, the browser installer at nanovna-dipstick.com, dfu-util, or other)
 
 1 Starts every time: pass / fail / not tested
 2 Calibration: pass / fail / not tested
@@ -66,6 +67,8 @@ and say which ones in a comment. Earlier passes still count for the rest.
 ## For the maintainer
 
 - [ ] Publish the test build as a pre-release, with the SHA-256 of each file
+- [ ] Ask RaveOfTheWaves whether the browser installer at nanovna-dipstick.com
+      can install the new files, and say in the notes whether it can
 - [ ] Open a Release test issue from the template and add a line for each change
 - [ ] Link the issue from the release notes
 - [ ] Link each report next to the lines it passed, and tick a line at two units
