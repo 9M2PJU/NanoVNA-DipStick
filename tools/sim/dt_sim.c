@@ -1219,6 +1219,9 @@ int main(int argc, char **argv) {
   expect("step kept at 10 kHz", dt_tune_steps[U.tune_step] == 10000);
   loop_once(); expect("measures there", U.tune_have && U.tune_cal >= 0);
   tap(160, DT_STATUS_H + 100 + 10); expect_view(V_KEYPAD, 0);
+  expect("the tap on the frequency types nothing (#292)", U.kp[0] == 0);
+  keyl("BACK"); tap(290, DT_STATUS_H + 100 + 25); expect_view(V_KEYPAD, 0);
+  expect("not on the right of it either (the 3 key is under it)", U.kp[0] == 0);
   strcpy(U.kp, "7150"); keyl("kHz"); expect("kHz: 7.150 MHz", U.view == V_TUNE && U.tune_f == 7150000);
   keyl("FREQ"); strcpy(U.kp, "5"); keyl("kHz"); dt_build_model();
   expect("5 kHz refused with a reason", U.view == V_KEYPAD && U.kp_err && M.kp_err && U.tune_f == 7150000); shot("keypad_error");
