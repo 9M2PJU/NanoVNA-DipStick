@@ -121,11 +121,15 @@ finish can always be done again.
    makes the unit's processor, lists this as a known problem with the
    processor's update mode, and a hub between the computer and the unit is its
    fix.
-3. Or use the [DipStick web installer by VU22DX](https://ds.vu22dx.com/). It is
-   not part of this project, but it installs the same release files. It retries
-   a step the unit misses, and it has installed DipStick where the kit stalled
-   ([issue #293](../../issues/293)). It runs in Chrome or Edge and needs the
+3. Or install from your browser at
+   [nanovna-dipstick.com](https://nanovna-dipstick.com), made by RaveOfTheWaves
+   of the DipStick team and still in beta. It backs up the unit first, then
+   installs the same release files. It runs in Chrome or Edge and needs the
    same driver as the kit.
+4. The [web installer by VU22DX](https://ds.vu22dx.com/) works too. It is not
+   part of this project, but it installs the same release files. It retries a
+   step the unit misses, and it has installed DipStick where the kit stalled
+   ([issue #293](../../issues/293)).
 
 ## What is the Generator chip setting, and which one do I pick?
 
