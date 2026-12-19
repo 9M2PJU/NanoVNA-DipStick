@@ -13,7 +13,7 @@ knows whether the build was fine or simply never tried.
 2. **Testing.** Anyone with the hardware runs the checks in that issue, or just
    some of them, and replies there with a short report.
 3. **Ticking off.** The maintainer links each report next to the lines it
-   passed, and ticks a line once two different units have passed it.
+   passed, and ticks a line once enough units have passed it (see below).
 4. **Release.** When the list is done (see below), the version is released and
    the issue is closed.
 
@@ -76,7 +76,7 @@ and say which ones in a comment. Earlier passes still count for the rest.
       can install the new files, and say in the notes whether it can
 - [ ] Open a Release test issue from the template and add a line for each change
 - [ ] Link the issue from the release notes
-- [ ] Link each report next to the lines it passed, and tick a line at two units
+- [ ] Link each report next to the lines it passed, and tick a line once enough units have passed it
 - [ ] When the list is done, tag and publish the release
 - [ ] Name the testers in the release notes, and list any skipped lines
 - [ ] Update "Current version" and the "Start here" table in the README, and
