@@ -76,7 +76,7 @@ everything works counts as much as a bug report.
 
 | If you own | This would help | Report it on |
 |---|---|---|
-| An H4 | Try [DT-2.0 test 8](../../releases/tag/DT-2.0-test8), the release candidate. Or try an SD card formatted exFAT on the [DT-1.17.1 test file](../../releases/tag/DT-1.17.1-test1) | [#147](../../issues/147), [#277](../../issues/277) |
+| An H4 | Try [DT-2.0 test 9](../../releases/tag/DT-2.0-test9). Or try an SD card formatted exFAT on the [DT-1.17.1 test file](../../releases/tag/DT-1.17.1-test1) | [#147](../../issues/147), [#277](../../issues/277) |
 | A 2.8" H | Try [Lite 0.18 test 4](../../releases/tag/lite-0.18-test4) | [#218](../../issues/218) |
 | A NanoVNA-F V2 with a Rev.C or C3 board | Tell us your screen ID and run a test file | [#214](../../issues/214), [#240](../../issues/240) |
 | A NanoVNA-F V3 | Try [V0.3 test 1](../../releases/tag/fv3-0.3-test1) and go through its checklist | [#296](../../issues/296) |
