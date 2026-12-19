@@ -1441,6 +1441,12 @@ int main(int argc, char **argv) {
   push(); dt_build_model(); expect("Restore asks first", U.sd_armed && !strcmp(M.items[S_RESTORE].value, "press again"));
   push(); dt_build_model(); expect("second press tries, no card", !U.sd_armed && !strcmp(M.items[S_RESTORE].value, "no card"));
   push(); jog(-1); jog(1); expect("moving away disarms Restore", !U.sd_armed);
+  push(); expect("Restore asks again", U.sd_armed);
+  { int rh = (DT_KEYS_Y - DT_STATUS_H) / dt_list_len(); if (rh > DT_LIST_ROW_H) rh = DT_LIST_ROW_H;
+    tap(DT_W / 2, DT_STATUS_H + S_REF * rh + rh / 2);
+    expect("a tap on another row disarms Restore too (#228)", U.view == V_SETTINGS && U.sel == S_REF && !U.sd_armed);
+    tap(DT_W / 2, DT_STATUS_H + S_REF * rh + rh / 2); }   // Reference back to 50 ohm
+  U.sel = S_RESTORE;
   jog(1); expect_view(V_SETTINGS, S_DFU); push(); dt_build_model();
   expect("Firmware update asks first", U.dfu_armed && !strcmp(M.items[S_DFU].value, "press again"));
   shot("settings_dfu_armed");
