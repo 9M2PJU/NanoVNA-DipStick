@@ -735,7 +735,8 @@ static void build_cal_step(const dt_model_t *m) {
       dt_frame(18, y + 2, 20, 20, 2, T->muted);
       dt_rect(27, y + 6, 2, 2, T->muted);
       dt_rect(27, y + 10, 2, 8, T->muted);
-      wrap(50, y, DT_W - 68, &dt_font_body, T->muted, "For the PORT 2 screens only. SKIP keeps the calibration as it is.", 18);
+      p = cat(b, "For the PORT 2 screens only. "); p = cat(p, m->keys[0] ? m->keys[0] : "SKIP"); cat(p, " keeps the calibration as it is.");   // SKIP, or BACK to a PORT 2 screen
+      wrap(50, y, DT_W - 68, &dt_font_body, T->muted, b, 18);
     }
     soft_keys(m);
     return;
