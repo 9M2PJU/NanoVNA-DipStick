@@ -13,7 +13,7 @@ knows whether the build was fine or simply never tried.
 2. **Testing.** Anyone with the hardware runs the checks in that issue, or just
    some of them, and replies there with a short report.
 3. **Ticking off.** The maintainer links each report next to the lines it
-   passed, and ticks a line once two different units have passed it.
+   passed, and ticks a line once enough units have passed it (see below).
 4. **Release.** When the list is done (see below), the version is released and
    the issue is closed.
 
@@ -47,9 +47,14 @@ Please don't open a new issue just to say a build works.
 
 ## When a version is ready
 
-- **Two different units** have passed every line, with a link to each report.
-  Only real units count, not the simulator.
-- If the release has more than one file, the two units can be spread across
+- **A version that only fixes things:** one unit has passed every line, with a
+  link to its report. Reports keep being collected on the release itself, and
+  a quick follow-up version comes out if something turns up.
+- **A version that changes how the firmware is installed or where things are
+  stored** (DT-2.0 is one, and so is any change to an install kit): **two
+  different units** have passed every line, with a link to each report.
+- Only real units count, not the simulator.
+- If the release has more than one file, the units can be spread across
   them, but at least one has run each file through the checks listed for it.
 - No failure is still open that the maintainer considers blocking.
 - The release is built from the same source as the last test build.
@@ -71,7 +76,7 @@ and say which ones in a comment. Earlier passes still count for the rest.
       can install the new files, and say in the notes whether it can
 - [ ] Open a Release test issue from the template and add a line for each change
 - [ ] Link the issue from the release notes
-- [ ] Link each report next to the lines it passed, and tick a line at two units
+- [ ] Link each report next to the lines it passed, and tick a line once enough units have passed it
 - [ ] When the list is done, tag and publish the release
 - [ ] Name the testers in the release notes, and list any skipped lines
 - [ ] Update "Current version" and the "Start here" table in the README, and
