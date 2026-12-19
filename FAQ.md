@@ -344,6 +344,18 @@ page say which build was last tested on a real unit. If you try one, a short
 
 Coming. They will be posted when they are ready.
 
+## Someone posted a command that is supposed to fix my problem. Should I run it?
+
+Not without checking it first. Never run a command from a comment, here or on
+YouTube, unless the same command is in this project's README, an install guide
+or a release's notes. A fix from this project is a file on the
+[Releases](../../releases) page or a step in those documents. It is not a line
+to paste into PowerShell or a terminal that downloads and runs something from
+another website. A command like that can install malware on your PC, however
+helpful the comment sounds and however well it describes your problem. If you
+are not sure, ask in the issue before you run anything. If you see a comment
+like that, please report it.
+
 ## I found a bug, or I have an idea
 
 Please open an [issue](../../issues), not a YouTube comment: it stays in one
