@@ -276,6 +276,7 @@ static struct {
   uint16_t ck_bad;                     // rows that warn: those, and the ones where the last MEASURE read R below zero
 #endif
   uint8_t fl_inside;
+  freq_t fl_bl, fl_bh;                 // the band it was measured for
   dt_filter_t fl;
   float fl_loss, fl_blk[3];
 #endif
@@ -2124,6 +2125,8 @@ static void dt_s21_open(uint8_t view) {
   dt_go(view, 0);                                  // (first: leaving Loss / Gain puts the band back)
   U.s21_need = dt_s21_need();
   if (view == V_CHOKE) dt_choke_reset();
+  // Filter Check rates the filter for the band in use: a result for another band is not this one's
+  else if (U.fl_bl != dt_band_lo(dt_band) || U.fl_bh != dt_band_hi(dt_band)) U.fl_state = 0;
 }
 
 // The THRU step. It is added to a calibration that is complete and saved: the three steps just
@@ -2236,7 +2239,7 @@ static void dt_filter_measure(void) {
                 U.fl.type == DT_FILT_HIGH ? bl >= U.fl.f_lo :
                 U.fl.type == DT_FILT_NOTCH ? bh >= U.fl.f_lo && bl <= U.fl.f_hi :
                                              bl >= U.fl.f_lo && bh <= U.fl.f_hi;
-  U.fl_busy = 0; U.fl_state = 1;
+  U.fl_busy = 0; U.fl_state = 1; U.fl_bl = bl; U.fl_bh = bh;
   last_button = 0;
   dt_select_band(dt_band);                         // the band again as Antenna Check has it
   U.have = false; U.dirty = true;
