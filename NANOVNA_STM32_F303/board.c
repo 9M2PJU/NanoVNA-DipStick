@@ -62,9 +62,29 @@ const PALConfig pal_default_config = {
 };
 #endif
 
+// Update mode starts from a reset, as on the 2.8" H: leave a mark in RAM, reset, and go to the chip's
+// bootloader before anything of the firmware runs (boardDFUCheck). A jump from the running firmware
+// left its interrupts on. About one time in ten its USB interrupt still came while the bootloader was
+// already using the first 5 KB of RAM, where the scheduler and the USB driver keep their data. Then
+// the text stayed on the screen and USB never came back.
+#define DFU_MARK (*(volatile uint32_t *)BOOT_FROM_SYTEM_MEMORY_MAGIC_ADDRESS)
 void boardDFUEnter(void) {
-  __set_MSP(*((uint32_t *)(STM32F303xC_SYSTEM_MEMORY)));
-  ((void (*)(void))(*((uint32_t *)(STM32F303xC_SYSTEM_MEMORY + 4))))(); // jump to DFU
+  DFU_MARK = BOOT_FROM_SYTEM_MEMORY_MAGIC;
+  __DSB();
+  NVIC_SystemReset();
+}
+static void boardDFUCheck(void) {
+  if (DFU_MARK != BOOT_FROM_SYTEM_MEMORY_MAGIC) return;
+  DFU_MARK = 0;                                             // once: the next start is the firmware's
+  RCC->APB2ENR |= RCC_APB2ENR_SYSCFGEN;
+  (void)RCC->APB2ENR;
+  SYSCFG->CFGR1 = (SYSCFG->CFGR1 & ~SYSCFG_CFGR1_MEM_MODE) | SYSCFG_CFGR1_MEM_MODE_0;   // the bootloader, and its vectors, at 0
+  SCB->VTOR = 0;
+  __set_MSP(*(uint32_t *)STM32F303xC_SYSTEM_MEMORY);
+  __set_CONTROL(0);                                         // on the main stack, as after a reset
+  __ISB();
+  __enable_irq();
+  ((void (*)(void))(*(uint32_t *)(STM32F303xC_SYSTEM_MEMORY + 4)))();
 }
 
 /*
@@ -73,6 +93,22 @@ void boardDFUEnter(void) {
  * any other initialization.
  */
 void __early_init(void) {
+  boardDFUCheck();
+  // Stop every DMA1 channel. Older versions enter update mode by a jump, not by a reset, so a
+  // start straight after an update can find the old firmware's channels still on. The HAL's "reset of
+  // all peripherals" does not reach them: the F303 has no reset bit for its DMA. A channel that is on
+  // ignores its new settings, and the I2S one then went on from where it had stopped: at an odd place,
+  // about half the time, reference and sample were swapped and every band read "No load" until a restart.
+  RCC->AHBENR |= RCC_AHBENR_DMA1EN;
+  (void)RCC->AHBENR;                    // the clock needs a moment before the first write
+  DMA1_Channel1->CCR = 0;
+  DMA1_Channel2->CCR = 0;
+  DMA1_Channel3->CCR = 0;
+  DMA1_Channel4->CCR = 0;
+  DMA1_Channel5->CCR = 0;
+  DMA1_Channel6->CCR = 0;
+  DMA1_Channel7->CCR = 0;
+
   stm32_clock_init();
 }
 
