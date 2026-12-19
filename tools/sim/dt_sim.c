@@ -91,6 +91,7 @@ typedef struct { freq_t lo, hi; const char *name; } dt_band_t;
 #ifndef DT_V2
 #define DT_CUSTOM_RANGE         // as nanovna.h: the H4 has the custom range, the ports do not yet
 #define DT_S21                  // and the PORT 2 screens
+#define DT_TUNE_UNCAL           // as nanovna.h: Tune Mode drops another range's calibration where none covers f (#165)
 #define DT_BUILD_DAY "2026-12-15"   // the build time, as the Makefile gives it to the H4. Fixed here,
 #define DT_BUILD_HM "20:07"         // so the About fingerprints do not change with the clock
 #endif
@@ -1193,9 +1194,15 @@ int main(int argc, char **argv) {
   keyl("STEP"); keyl("STEP"); keyl("STEP"); keyl("STEP"); expect("STEP wraps round to 10 kHz", dt_tune_steps[U.tune_step] == 10000);
   U.tune_f = 600000000; dt_tune_apply(); loop_once(); dt_build_model();
   expect("no calibration at 600 MHz: warned", U.tune_cal < 0 && M.uncal);
+#ifdef DT_TUNE_UNCAL
+  expect("and the calibration of another range is no longer applied there (#165, #147)", !(cal_status & CALSTAT_APPLY));
+#endif
   shot("tune_uncal");
   U.tune_f = 14050000; dt_tune_apply(); loop_once();
   expect("back at 14.050 MHz: SWR 1.20", U.tune_have && fabsf(U.tune_swr - 1.20f) < 0.03f);
+#ifdef DT_TUNE_UNCAL
+  expect("and its own calibration is applied again", U.tune_cal >= 0 && (cal_status & CALSTAT_APPLY));
+#endif
   // One firmware pass: the 14.050 sweep completes, the jog steps to 14.150 in ui_process(),
   // and draw_all() runs before the 14.150 sweep
   dt_sweep_fresh = true; U.tune_f = 14150000; dt_tune_apply(); dt_ui_draw(REDRAW_PLOT);
@@ -1269,6 +1276,14 @@ int main(int argc, char **argv) {
     dt_select_band(6); sim_sweep(); dt_analyze(&r);
     expect("20m dipole on 17m: HI with its dip below the band, not No load", !(r.flags & DTM_OPEN) && r.swr > 10 && (r.flags & DTM_DIP_BELOW));
     dt_select_band(b0); dt_band = b0; }
+#ifdef DT_ADVICE_GATE
+  printf("6c. A best SWR that is still HI gives no trim advice (#324)\n");
+  attached = PART_ANTENNA; res[0] = (typeof(res[0])){14.2e6, 1400, 12};   // resonant in the band, but 28:1 at best
+  loop_once(); dt_build_model(); dt_render();
+  expect("a dip in the band whose best SWR is 10 or more, and not flat (the case that said ON TARGET)",
+         (M.flags & DTM_VALID) && !(M.flags & (DTM_OPEN | DTM_FLAT | DTM_DIP_BELOW | DTM_DIP_ABOVE)) && M.swr >= 10.0f);
+  expect("it fits", !dt_gfx_overflow()); shot("check_high_no_dip");
+#endif
   attached = PART_ANTENNA; res[0] = (typeof(res[0])){14.05e6, 60, 12};
 
   printf("7. Multi-band scan: fan dipole on 40/20/15m\n");

@@ -11,6 +11,9 @@
 // has been tried on its own hardware.
 #ifndef DT_V2
 #define DT_CAL_EVERYTHING     // a fourth range in Calibrate: one rough calibration over 1.5 to 1000 MHz
+#define DT_ADVICE_GATE        // Antenna Check: no trim advice while the best SWR is still HI (10 or more): the
+                              // lowest noisy point of an antenna that matches nowhere is not a dip (#324, found
+                              // and fixed on Lite by Slushy90)
 #ifndef DT_S21
 #define DT_S21                // the PORT 2 screens (Loss / Gain, Filter Check, Choke Check) and the THRU step
 #endif

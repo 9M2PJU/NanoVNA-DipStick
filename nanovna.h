@@ -1030,7 +1030,7 @@ typedef struct {
   const char *name;
 } dt_band_t;
 #if defined(DT_V2) || defined(__DT_LITE__)
-#define DT_BAND_COUNT     26   // with ADS-B 978 and 1090 (the H4 gets them in DT-1.17)
+#define DT_BAND_COUNT     26   // with ADS-B 978 and 1090 (not on the H4: it has the Custom range instead)
 #else
 #define DT_BAND_COUNT     24
 // DT-2.0: "Custom range", a band whose edges the user types. On the H4 first: the other models
@@ -1039,6 +1039,10 @@ typedef struct {
 // DT-2.0: the PORT 2 screens (Loss / Gain, Filter Check, Choke Check) and the THRU step they
 // need. H4 only, for the same reason.
 #define DT_S21
+// DT-2.0: Tune Mode on a frequency that no calibration covers measures uncalibrated, and does
+// not leave the calibration of another range applied (from romeo-echo-mike's #165; this is what
+// read "No load" on everything in an uncalibrated Custom range, #147). H4 only, as above.
+#define DT_TUNE_UNCAL
 #endif
 #ifdef DT_CUSTOM_RANGE
 // The custom range is one more row of dt_bands[], after the presets. dt_band_lo/hi give its

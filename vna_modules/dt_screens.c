@@ -454,7 +454,13 @@ static void build_check(const dt_model_t *m) {
   if (m->uncal) {
     dt_text(18, y + 5, &dt_font_bodyb, T->warn, DT_LEFT, "NOT CALIBRATED");
     dt_text(18, y + 22, &dt_font_small, T->muted, DT_LEFT, "Readings are rough. Press CAL to calibrate.");
+#ifdef DT_ADVICE_GATE
+  // A "dip" whose best SWR is still HI is only the lowest noisy point of an antenna that
+  // matches nowhere in the sweep: no advice from it (it said ON TARGET at SWR 27, #324)
+  } else if (ok && !(m->flags & DTM_FLAT) && m->swr < 9.995f) {
+#else
   } else if (ok && !(m->flags & DTM_FLAT)) {
+#endif
     float ratio = (float)m->f_dip / (float)m->target;
     float pct = (ratio < 1.0f ? 1.0f - ratio : ratio - 1.0f) * 100.0f;
     const char *what; int dir = 0;
@@ -480,7 +486,12 @@ static void build_check(const dt_model_t *m) {
     }
   } else if (ok) {
     dt_text(18, y + 5, &dt_font_bodyb, T->para, DT_LEFT, "NO DIP");
+#ifdef DT_ADVICE_GATE
+    dt_text(18, y + 22, &dt_font_small, T->muted, DT_LEFT, m->flags & DTM_FLAT ? "Broadband antenna, dummy load or lossy coax."
+                                                                              : "Best SWR is 10 or more: no match here.");
+#else
     dt_text(18, y + 22, &dt_font_small, T->muted, DT_LEFT, "Broadband antenna, dummy load or lossy coax.");
+#endif
   }
   dt_hline(0, y + ah - 1, DT_W, 2, T->border);
   // Graph

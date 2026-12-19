@@ -748,6 +748,11 @@ void dt_tune_reset(void) { dt_tune_slot = -2; }
 int dt_tune_set(freq_t f) {
   int slot = dt_find_cal_slot(f, f);
   if (slot >= 0 && slot != dt_tune_slot) load_properties(slot);
+#ifdef DT_TUNE_UNCAL
+  // Nothing covers f: do not keep correcting with the calibration of another range, whose
+  // error terms mean nothing here and could read "No load" on any antenna (#165, #147)
+  if (slot < 0) cal_status &= ~CALSTAT_APPLY;
+#endif
   dt_tune_slot = slot;
   set_sweep_points(SWEEP_POINTS_MIN);
   set_sweep_frequency(ST_CW, f);
