@@ -313,6 +313,16 @@ static void build_list(const dt_model_t *m, int row_h) {
     if (sel) { tri_right(r - 4, y + row_h / 2, 6, T->accent_text); r -= 16; }
     if (it->value) {
       dt_color_t vc = it->value_good ? T->good : it->value_warn ? T->warn : (sel ? T->accent_text : T->muted);
+#ifdef DT_S21
+      // Choke Check rates a band three ways and shows them as green, yellow and red: good, okay,
+      // not effective (value_warn 2 and 3). The Night theme keeps to its own reds.
+      if (it->value_warn >= 2) {
+        bool day = T == &dt_themes[2];
+        if (T == &dt_themes[1]) vc = it->value_warn == 2 ? T->text : T->warn;
+        else if (it->value_warn == 2) vc = day ? DT_RGB(170, 110, 0) : DT_RGB(255, 208, 0);
+        else vc = day ? DT_RGB(196, 30, 30) : DT_RGB(255, 82, 70);
+      }
+#endif
       dt_text(r, y + (row_h - dt_font_small.height) / 2, &dt_font_small, vc, DT_RIGHT, it->value);
       if (it->stars) rating(r - dt_text_width(&dt_font_small, it->value) - 10, y + (row_h - 9) / 2, 9, it->stars);
     }

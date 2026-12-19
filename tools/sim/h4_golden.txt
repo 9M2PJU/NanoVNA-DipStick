@@ -115,7 +115,7 @@
 115_filter_no_signal 10566f862ab4d3e5
 116_filter_notch 1e72ea600b6ca141
 117_choke_idle 79c9e736b951b625
-118_choke_measured 6b93f3ad317e11e5
+118_choke_measured 356b22666ee72f2b
 119_help_choke 45778860817565f3
 120_loss_choke 04b9f81facea4264
 121_bands_band_only 69f7664c6890dee5

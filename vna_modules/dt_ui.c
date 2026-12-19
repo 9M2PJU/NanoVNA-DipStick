@@ -1142,9 +1142,10 @@ static void dt_build_model(void) {
       dt_cat(dt_fmt_fixed(t, db, 0), " dB");
       M.items[i].value = dt_multi_txt[i];
       db = U.multi_swr[i];
+      if (db < 0) db = -(float)(int)(0.5f - db);                  // rated by the dB as shown, so "-30 dB" counts as 30
       M.items[i].stars = db <= -33 ? 5 : db <= -30 ? 4 : db <= -25 ? 3 : db <= -20 ? 2 : db <= -10 ? 1 : 0;
-      M.items[i].value_good = db <= -30;
-      M.items[i].value_warn = db > -20;
+      M.items[i].value_good = db <= -30;                          // good: green
+      M.items[i].value_warn = db > -20 ? 3 : db > -30 ? 2 : 0;    // 2 okay: yellow, 3 not effective: red (build_list)
     }
     M.n_items = U.multi_n;
     M.note = "Connect the choke between PORT 1 and PORT 2, then press MEASURE. Tap the title for how.";
