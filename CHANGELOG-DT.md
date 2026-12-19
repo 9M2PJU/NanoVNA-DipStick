@@ -1,6 +1,6 @@
 # Dude Tested firmware changelog
 
-## DT-2.0 (4" NanoVNA-H4, in testing)
+## DT-2.0 (4" NanoVNA-H4)
 - **The firmware is in two parts, to make room.** DT-1.17 had 20 bytes to
   spare below the place where the stock firmware keeps its factory
   calibration. The file now goes around it: part A as before, the factory
@@ -138,6 +138,29 @@
   again.
 - Windows kit: another USB device with an update mode of its own, an audio
   interface for example, no longer stops the install. Reported by alekm.
+- **Rolling the wheel up raises the value too** (issue #315, ukbodypilot).
+  Rolling up moved up a list but moved a value down. Now up is up everywhere:
+  Tune Mode's frequency, Antenna Check's TARGET, the charts, Coax Test and
+  Cable Check's custom VF. Settings > Jog direction still reverses everything.
+- **Fixed: tapping the frequency in Tune Mode could type a digit** (issue
+  #292, found by ukeharley on an F V2). The tap that opened the number pad was
+  also read as a key on it.
+- **Fixed: Tune Mode on a frequency that no calibration covers** (issue #147,
+  reported by TrashHauler; the fix is from romeo-echo-mike's #165). Tune Mode
+  kept correcting with the calibration of another range, so an uncalibrated
+  custom range could read "No load" with anything connected. It now measures
+  uncalibrated there, under NOT CALIBRATED HERE, and loads the right
+  calibration again on the next frequency that has one.
+- **Fixed: ON TARGET at a very high SWR** (issue #324, found and fixed on Lite
+  by Slushy90, #326). The trim advice came from the lowest point of the sweep
+  whatever its SWR. With a best SWR of 10 or more, Antenna Check now says NO
+  DIP, with "Best SWR is 10 or more: no match here."
+- **Choke Check: green, yellow and red.** The dB figure of each band is green
+  for a good choke (30 dB or more), yellow for okay (20 to 29 dB) and red for
+  not effective (under 20 dB). Each band is rated by the dB as shown.
+- The THRU step's note names the key that is on the screen (#306 by KJ5HST).
+- Windows kit: libusb's license file is in the kit, and the README links the
+  source of dfu-util and libusb in the versions included.
 
 ## DT-1.17 (4" NanoVNA-H4)
 Fixes only, no new features. Most of them came from KJ5HST's review of the H4

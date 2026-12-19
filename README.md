@@ -29,7 +29,7 @@ On a Windows PC it is three steps, and it makes a backup first, so you can go
 back to what you had:
 
 1. Download the kit for your unit:
-   [the H4 kit](../../releases/download/DT-1.17/DipStick-H4-DT-1.17-Windows-kit.zip) or
+   [the H4 kit](../../releases/download/DT-2.0/DipStick-H4-DT-2.0-Windows-kit.zip) or
    [the 2.8" H kit](../../releases/download/lite-0.16/DipStick-Lite-0.16-Windows-kit.zip).
 2. Unzip the folder.
 3. Double-click `install.bat` and follow the screen.
@@ -76,7 +76,7 @@ everything works counts as much as a bug report.
 
 | If you own | This would help | Report it on |
 |---|---|---|
-| An H4 | Try [DT-2.0 test 8](../../releases/tag/DT-2.0-test8), the release candidate. Or try an SD card formatted exFAT on the [DT-1.17.1 test file](../../releases/tag/DT-1.17.1-test1) | [#147](../../issues/147), [#277](../../issues/277) |
+| An H4 | Install [DT-2.0](../../releases/tag/DT-2.0) and say how it goes, good or bad | [#147](../../issues/147) |
 | A 2.8" H | Try [Lite 0.18 test 4](../../releases/tag/lite-0.18-test4) | [#218](../../issues/218) |
 | A NanoVNA-F V2 with a Rev.C or C3 board | Tell us your screen ID and run a test file | [#214](../../issues/214), [#240](../../issues/240) |
 | A NanoVNA-F V3 | Try [V0.3 test 1](../../releases/tag/fv3-0.3-test1) and go through its checklist | [#296](../../issues/296) |
@@ -98,20 +98,18 @@ an arrow pointing at the right connector.
 From DT-1.0 every screen is DipStick's own; for the full stock NanoVNA-D
 screens, flash stock NanoVNA-D.
 
-**Current version: [DT-1.17](../../releases/tag/DT-1.17)** (tested on real H4s, hardware 4.2, 4.3_MS and 4.4_ZK). Test
+**Current version: [DT-2.0](../../releases/tag/DT-2.0)** (tested on real H4s). Test
 builds are on the Releases page as pre-releases; each one's notes say
 how far it has been tested, and [RELEASING.md](RELEASING.md) says how to
 report that one works. What's new in each version is in
 [CHANGELOG-DT.md](CHANGELOG-DT.md).
 
-**Project status:** the H4 file is full, so the next version reworks where the
-firmware and the calibrations are stored to make room for new features. Bug
-fixes and test reports are welcome. Details: [issue #147](../../issues/147).
-
-**Fixed in DT-1.17:** installing DT-1.16 over the stock firmware erased the
-factory calibration ([issue #127](../../issues/127)). If that happened to you
-and you kept the backup from the install steps, flash the backup, then
-DT-1.17, and the calibration is imported.
+**New in DT-2.0:** a Custom range for any frequency the band lists do not
+have, the PORT 2 screens (Loss / Gain, Filter Check and Choke Check), and
+Everything, one rough calibration from 1.5 to 1000 MHz for the gaps between
+the ranges. The firmware is now in two parts, which made the room for them,
+so **the H4 file is a `.dfu` or a `.hex`, never a `.bin`**. An update from
+DT-1.x keeps your calibrations, saved results and settings.
 
 **User manual:** [DipStick User Manual (PDF)](doc/DipStick-User-Manual.pdf),
 with annotated pictures of every screen.
@@ -277,7 +275,7 @@ owner to try, with ukbodypilot credited as the port's author.
   ITU region (Settings → ITU region).
 - **Band presets**: 160m to 23cm, LoRa 433/868/915, Airband, MURS, Marine,
   GMRS/FRS and CB. Each shows which saved calibration covers it.
-- **Custom range** (from DT-2.0, in testing): the last row of BANDS. Type a
+- **Custom range** (from DT-2.0): the last row of BANDS. Type a
   start and an end frequency and it works like a band of your own, for
   anything the lists do not have. The sweep is exactly what you typed.
   **Calibrate → Everything** is one rough calibration over 1.5 to 1000 MHz, used
@@ -299,7 +297,7 @@ owner to try, with ukbodypilot credited as the port's author.
   needed). Enter the real length and it also works out the velocity factor;
   USE VF saves it as Cable Check's custom VF. Handy for unmarked coax and
   home-made transmission lines.
-- **PORT 2 screens** (H4, from DT-2.0, in testing), under Advanced. They measure
+- **PORT 2 screens** (H4, from DT-2.0), under Advanced. They measure
   what gets from PORT 1 to PORT 2:
   - **Loss / Gain**: the curve in dB with a marker, across the band or wide (a
     third of the band's frequency to three times it). For filters, attenuators,
@@ -647,10 +645,14 @@ Thank you to everyone who has tested, reported and built DipStick.
   DT-1.17 test builds: "This band only" picks a slot that does not overwrite
   another band's calibration and asks before replacing one (PR #140), band
   names in the calibration list, and the factory calibration kept through an
-  install. Also the storage layout proposal for a future version (issue #147).
+  install. In DT-2.0: the two-part layout that made room for it (issue #147),
+  first tried on his own H4, the fixes for "No load" flickering, for band
+  calibrations taking turns in one slot, for BACK before a band is chosen and
+  for "Measuring..." after a PC program, and the THRU step's note (PR #306).
 - **romeo-echo-mike**: the automatic build for the NanoVNA-F V2, V3 and
   NanoVNA-F (PR #169), and a series of NanoVNA-F V2 measurement and calibration
-  fixes under review (PRs #161 to #205).
+  fixes under review (PRs #161 to #205). The Tune Mode fix in DT-2.0, for a
+  frequency that no calibration covers, comes from his PR #165.
 - **slagathor34**: NanoVNA-F V2 Rev.D start-up hardening and synthesizer start
   fixes (PRs #153, #154), the Saved Results label overrun (PR #152), and the
   Rev.D brightness, landscape, call sign and USB console work (PR #160), all
@@ -695,7 +697,17 @@ Thank you to everyone who has tested, reported and built DipStick.
 - **superLost2**: a DipStick Lite right-edge text-clipping regression check (PR #87).
 - **TrashHauler**: round after round of DT-1.17 test builds on an H4 4.4_ZK,
   starting from a stock backup each time, and the band list that named the
-  wrong slot (issue #176).
+  wrong slot (issue #176). In DT-2.0: the test builds from test 6 on, with
+  the SD card checks on exFAT and FAT32, Choke Check compared with the stock
+  firmware on a real choke, and the reports behind "no calibration, no
+  verdict" and the Tune Mode calibration fix (issue #147).
+- **smolz**, **genmce**, **2metertuesday-Albert** and **kb8fjo**: ran the
+  DT-2.0 test builds on their own H4s. The read-backs from genmce and smolz
+  showed both parts written and the factory calibration untouched
+  (issue #147).
+- **Slushy90**: found that Antenna Check could say ON TARGET at a very high
+  SWR and fixed it on Lite (issue #324, PR #326). The same fix is in DT-2.0
+  and in the F V2 test builds.
 - **alekm**: a full run of the DT-1.17 test 4 checklist on hardware 4.2, and
   the finding that calibrations from older stock firmware are not imported
   (issue #176).

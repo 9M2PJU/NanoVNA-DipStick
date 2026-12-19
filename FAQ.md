@@ -71,10 +71,8 @@ at the bottom of the site.
 
 ## The H4 file is a .dfu now. Where is the .bin?
 
-From DT-2.0 (in final testing: the test builds are on the
-[Releases](../../releases) page) the H4 firmware is in
-two parts, with the stock firmware's factory calibration left untouched
-between them. Only a `.dfu` or a `.hex` can carry
+From DT-2.0 the H4 firmware is in two parts, with the stock firmware's factory
+calibration left untouched between them. Only a `.dfu` or a `.hex` can carry
 that, so there is no `.bin`: a `.bin` of both parts would write zeros over the
 factory calibration. The Windows kit installs the `.dfu` for you. With
 dfu-util it is `dfu-util -a 0 -D` and the name of the `.dfu` file, then switch
@@ -109,9 +107,8 @@ No. They are kept in the unit's own memory. On an H4 with an SD slot (hardware
 
 ## My band is not in the lists (4m, 8m, ADS-B, PMR446). How do I measure it?
 
-On the H4, from DT-2.0 (in final testing: the test builds are on the
-[Releases](../../releases) page), with a **Custom range**: a band of your own.
-In Antenna Check press BAND and open the fifth row, Custom range. Type a Start and
+On the H4, from DT-2.0, with a **Custom range**: a band of your own. In
+Antenna Check press BAND and open the fifth row, Custom range. Type a Start and
 an End, then select Use this range. Or tap the boxed TARGET value in Antenna
 Check and type any frequency: if no band has it, DipStick makes a custom range
 5% either side of it. Antenna Check, the charts and Tune Mode all run on it.
@@ -258,8 +255,8 @@ need an RF power meter, or a tinySA with enough attenuation in line.
 
 ## What are Loss / Gain, Filter Check and Choke Check?
 
-The PORT 2 screens, new on the H4 in DT-2.0 (in final testing), under
-**Advanced**. They measure what gets from PORT 1 to PORT 2:
+The PORT 2 screens, new on the H4 in DT-2.0, under **Advanced**. They measure
+what gets from PORT 1 to PORT 2:
 
 - **Loss / Gain**: how many dB a cable, an attenuator, a switch or a small
   preamp loses or adds, as a curve with a marker.
