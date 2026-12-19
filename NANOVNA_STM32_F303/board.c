@@ -73,6 +73,21 @@ void boardDFUEnter(void) {
  * any other initialization.
  */
 void __early_init(void) {
+  // Stop every DMA1 channel. Update mode is entered by a jump, not by a reset (boardDFUEnter), so a
+  // start straight after an update can find the old firmware's channels still on. The HAL's "reset of
+  // all peripherals" does not reach them: the F303 has no reset bit for its DMA. A channel that is on
+  // ignores its new settings, and the I2S one then went on from where it had stopped: at an odd place,
+  // about half the time, reference and sample were swapped and every band read "No load" until a restart.
+  RCC->AHBENR |= RCC_AHBENR_DMA1EN;
+  (void)RCC->AHBENR;                    // the clock needs a moment before the first write
+  DMA1_Channel1->CCR = 0;
+  DMA1_Channel2->CCR = 0;
+  DMA1_Channel3->CCR = 0;
+  DMA1_Channel4->CCR = 0;
+  DMA1_Channel5->CCR = 0;
+  DMA1_Channel6->CCR = 0;
+  DMA1_Channel7->CCR = 0;
+
   stm32_clock_init();
 }
 
