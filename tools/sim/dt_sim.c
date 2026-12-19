@@ -252,6 +252,7 @@ static void lcd_bulk(int x, int y, int w, int h) {
 enum { PART_ANTENNA, PART_OPEN, PART_SHORT, PART_LOAD, PART_NOTHING, PART_CABLE,
        // between PORT 1 and PORT 2:
        PART_THRU, PART_BPF, PART_LPF, PART_HPF, PART_NOTCH, PART_CHOKE, PART_FLAT,
+       PART_NOISE,                                   // nothing joined, as a real H4 reads it: under -60 dB, at any phase
        // a choke jig's leads (jig_l) joined, apart (jig_c across the gap), and the choke in it
        PART_JIG, PART_JIG_APART, PART_CHOKE_JIG };
 // Cable on PORT 1: length, velocity factor, far end (+1 open, -1 short, 0.1 an antenna), loss k*sqrt(MHz) dB per 10 m
@@ -289,6 +290,7 @@ static double complex part_s21(int part, double f) {
     case PART_NOTCH: { double x = (f / notch_fc - notch_fc / f) * 12; m = fabs(x) / sqrt(1 + x * x); if (m < 0.0056) m = 0.0056; break; }
     case PART_CHOKE: { double complex z = choke_r / (1 + I * choke_q * (f / choke_f0 - choke_f0 / f)); return 100.0 / (100.0 + z); }
     case PART_FLAT:  m = pow(10, flat_db / 20); break;
+    case PART_NOISE: return floor * cexp(I * f / 1e5);
     default: return floor;                           // a one-port part, or nothing: only what leaks across
   }
   if (m < floor) m = floor;
@@ -2926,6 +2928,22 @@ int main(int argc, char **argv) {
     snprintf(b, sizeof b, "on 2m R is below zero, and the note says why: \"%s\"", M.note ? M.note : "-");
     expect(b, U.sel == 11 && (U.ck_bad >> 11 & 1) && M.items[11].value_warn && M.note && !strcmp(M.note, "2m: the jig's leads upset this. Press JIG, or shorten them."));
     dt_render(); expect("twelve rows fit, note and all", !dt_gfx_overflow()); shot("choke_vhf_measured");
+    // A warning is about its own reading: the next one starts without it. And with nothing joined the
+    // sign of R is only noise, so it says nothing about the jig
+    attached = PART_NOISE; keyl("MEASURE"); dt_build_model();
+    int neg = 0, good = 0;
+    for (int i = 0; i < 12; i++) {
+      double f = (dt_band_lo(DT_CHOKE_FIRST + i) / 2 + dt_band_hi(DT_CHOKE_FIRST + i) / 2);
+      neg += creal(1.0 / part_s21(PART_NOISE, f)) < 0; good += M.items[i].value_good && M.items[i].stars == 5;
+    }
+    snprintf(b, sizeof b, "nothing joined: R reads below zero on %d bands, no row warns (bits %03x), all %d green", neg, U.ck_bad, good);
+    expect(b, neg >= 3 && !U.ck_bad && good == 12 && M.note && strstr(M.note, "30 dB or more is good"));
+    dt_render(); expect("it fits", !dt_gfx_overflow());
+    attached = PART_CHOKE; keyl("MEASURE");
+    expect("the choke again: 2m warns, and only 2m", U.ck_bad == 1 << 11);
+    attached = PART_FLAT; flat_db = -10; keyl("MEASURE"); dt_build_model();
+    snprintf(b, sizeof b, "then 10 dB, R above zero on every band: 2m %s, no warning left (bits %03x)", M.items[11].value, U.ck_bad);
+    expect(b, !U.ck_bad && !strcmp(M.items[11].value, "\x81" "10 dB") && M.items[11].value_warn == 3 && M.items[11].stars == 1);
 
     // The jig: leads of 0.15 uH, and 0.4 pF across the gap between them
     attached = PART_CHOKE_JIG; keyl("MEASURE"); dt_build_model();
@@ -2957,7 +2975,12 @@ int main(int argc, char **argv) {
     snprintf(b, sizeof b, "long leads: the rows it warns on (bits %03x), on 2m among them, and says so", U.ck_bad);
     expect(b, (U.ck_bad >> 11 & 1) && !(U.ck_bad & 0x1ff) && M.items[11].value_warn && !M.items[11].stars && M.note && strstr(M.note, "2m: the jig's leads"));
     dt_render(); expect("it fits", !dt_gfx_overflow()); shot("choke_jig_long");
-    jig_l = 0.15e-6; jig_c = 0.4e-12; U.ck_jig = 0; U.ck_bad = 0;
+    attached = PART_NOISE; keyl("MEASURE"); dt_build_model();
+    expect("what JIG found about the leads stays for the next MEASURE", (U.ck_bad >> 11 & 1) && M.items[11].value_warn == 1 && !M.items[11].stars);
+    jig_l = 0.15e-6; jig_c = 0.4e-12;
+    keyl("JIG"); attached = PART_JIG; keyl("JIG"); attached = PART_JIG_APART; keyl("JIG"); attached = PART_CHOKE_JIG; keyl("MEASURE"); dt_build_model();
+    expect("...until JIG is done again, with short leads", !U.ck_bad && M.items[11].stars);
+    U.ck_jig = 0;
     attached = PART_ANTENNA; keyl("BACK");
     slots[0]._cal_status &= (uint16_t)~CALSTAT_ET;         // HF ALL without the THRU step
     dt_go(V_ADV, A_CHOKE); push(); dt_build_model();
