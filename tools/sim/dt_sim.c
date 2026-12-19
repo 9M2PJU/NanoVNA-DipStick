@@ -2850,8 +2850,15 @@ int main(int argc, char **argv) {
     help_fits("Filter Check", V_FILTER); dt_render(); shot("help_filter");
     keyl("BACK");
     expect("BACK from the help page: Filter Check, the result still there", U.view == V_FILTER && U.fl_state == 1);
+    keyl("CHART"); loop_once(); keyl("FILTER"); dt_build_model();
+    expect("CHART and back on 40m: the result still there", U.view == V_FILTER && dt_band == 3 && M.fl_state == 1 && M.fl_type == DTM_FILT_BAND);
+    keyl("CHART"); loop_once(); keyl(DT_KEY_UP); loop_once(); keyl("FILTER"); dt_build_model();   // Loss / Gain, up one band, FILTER
+    snprintf(b, sizeof b, "from Loss / Gain on the next band (%s): 40m's result is gone, it asks for the filter", M.band);
+    expect(b, U.view == V_FILTER && dt_band == 4 && !M.fl_state);
     keyl("BACK"); dt_open_band(5); loop_once();            // the same filter, asked about on 20m
-    dt_go(V_ADV, A_FILTER); push(); push(); dt_build_model();
+    dt_go(V_ADV, A_FILTER); push(); dt_build_model();
+    expect("opened on 20m: not 40m's result under 20m's name", U.view == V_FILTER && !M.fl_state);
+    push(); dt_build_model();
     snprintf(b, sizeof b, "on 20m (a push measures): the same band-pass, and 20m is not in it (%.0f dB there)", M.fl_loss);
     expect(b, M.fl_type == DTM_FILT_BAND && !M.fl_inside && M.fl_loss < -50 && fabs(M.fl_lo - 6875500.0) < 8000);
     dt_render(); expect("it fits", !dt_gfx_overflow()); shot("filter_band_blocked");
