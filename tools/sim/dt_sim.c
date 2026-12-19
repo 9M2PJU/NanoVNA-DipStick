@@ -99,6 +99,7 @@ typedef struct { freq_t lo, hi; const char *name; } dt_band_t;
 #define DT_TUNE_UNCAL           // as nanovna.h: Tune Mode drops another range's calibration where none covers f (#165)
 #define DT_BUILD_DAY "2026-12-15"   // the build time, as the Makefile gives it to the H4. Fixed here,
 #define DT_BUILD_HM "20:07"         // so the About fingerprints do not change with the clock
+#define DT_RES_MARK             // and the resonance marks on the Smith and R + jX charts
 #endif
 #ifdef DT_CUSTOM_RANGE
 #define DT_BAND_CUSTOM    DT_BAND_COUNT
@@ -111,6 +112,11 @@ enum {
 };
 enum { DT_ITU_R1 = 1, DT_ITU_R2 = 2, DT_ITU_R3 = 3 };
 typedef struct { uint8_t flags, stamp; float swr, r, x; freq_t f_dip, bw_lo, bw_hi; } dt_result_t;
+#ifdef DT_RES_MARK              // as nanovna.h
+typedef struct { freq_t f; float r, swr; } dt_reson_t;
+#define DT_X_DEAD 2.0f
+int dt_resonances(dt_reson_t *out, int max, int8_t *side, float dead);
+#endif
 extern const dt_band_t dt_bands[DT_BANDS_ALL];
 #ifdef DT_CUSTOM_RANGE
 extern freq_t dt_custom_lo, dt_custom_hi;
@@ -259,7 +265,9 @@ static void lcd_bulk(int x, int y, int w, int h) {
 //------------------------------------------------------------------------------
 enum { PART_ANTENNA, PART_OPEN, PART_SHORT, PART_LOAD, PART_NOTHING, PART_CABLE,
        // between PORT 1 and PORT 2:
-       PART_THRU, PART_BPF, PART_LPF, PART_HPF, PART_NOTCH, PART_CHOKE, PART_FLAT };
+       PART_THRU, PART_BPF, PART_LPF, PART_HPF, PART_NOTCH, PART_CHOKE, PART_FLAT,
+       // a choke jig's leads (jig_l) joined, apart (jig_c across the gap), and the choke in it
+       PART_JIG, PART_JIG_APART, PART_CHOKE_JIG };
 // Cable on PORT 1: length, velocity factor, far end (+1 open, -1 short, 0.1 an antenna), loss k*sqrt(MHz) dB per 10 m
 static double cab_len = 10, cab_vf = 0.78, cab_end = 1, cab_k = 0.05, cab_z0 = 50; static int cab_disp;
 static int attached = PART_ANTENNA;
@@ -277,7 +285,15 @@ static double complex antenna_gamma(double f) {
 // looks like when its shield joins the two center pins); flat: an attenuator or an amplifier.
 static double bpf_fc = 7.15e6, bpf_bw = 0.56e6, bpf_il = 0.6, lpf_fc = 32e6, hpf_fc = 1.8e6, notch_fc = 14.2e6;
 static double choke_f0 = 14e6, choke_r = 6000, choke_q = 1.2, flat_db = -10, thru_delay = 0.8e-9;
+static double jig_l = 0.15e-6, jig_c = 0.4e-12;
+static double complex jig_z(int part, double f) {     // the series impedance between the ports
+  double w = 2 * M_PI * f;
+  double complex zl = I * w * jig_l, zc = 1.0 / (I * w * jig_c);
+  double complex z = choke_r / (1 + I * choke_q * (f / choke_f0 - choke_f0 / f));
+  return part == PART_JIG ? zl : part == PART_JIG_APART ? zl + zc : zl + 1.0 / (1.0 / z + 1.0 / zc);
+}
 static double complex part_s21(int part, double f) {
+  if (part >= PART_JIG) return 100.0 / (100.0 + jig_z(part, f));
   double floor = pow(10, -80 / 20.0), m;
   switch (part) {
     case PART_THRU:  return cexp(-I * 2 * M_PI * f * thru_delay);
@@ -293,6 +309,7 @@ static double complex part_s21(int part, double f) {
   return m * cexp(-I * 2 * M_PI * f * 2e-9);
 }
 static double complex part_gamma(int part, double f) {
+  if (part >= PART_JIG) { double complex z = jig_z(part, f); return z / (100.0 + z); }
   if (part >= PART_THRU) { double m = cabs(part_s21(part, f)); return m >= 1 ? 0 : sqrt(1 - m * m) * cexp(-I * 2 * M_PI * f * 1e-9); }
   switch (part) {
     case PART_OPEN: case PART_NOTHING: return 1;
@@ -2931,8 +2948,8 @@ int main(int argc, char **argv) {
 
     printf("30. Choke Check (DT-2.0)\n");
     dt_go(V_ADV, A_CHOKE); push(); dt_build_model();
-    expect("Choke Check lists the HF bands, 160m to 10m, nothing measured", U.view == V_CHOKE && !M.s21_need && M.n_items == 10 && !strcmp(M.items[0].label, "160m") &&
-           !strcmp(M.items[9].label, "10m") && !strcmp(M.items[5].value, "-") && !strcmp(M.title, "CHOKE CHECK"));
+    expect("Choke Check lists 160m to 10m, then 6m and 2m, nothing measured", U.view == V_CHOKE && !M.s21_need && M.n_items == 12 && !strcmp(M.items[0].label, "160m") &&
+           !strcmp(M.items[9].label, "10m") && !strcmp(M.items[10].label, "6m") && !strcmp(M.items[11].label, "2m") && !strcmp(M.items[5].value, "-") && !strcmp(M.title, "CHOKE CHECK"));
     expect("keys: BACK, UP, DOWN, MEASURE, and a note that says what to do", !strcmp(M.keys[0], "BACK") && !strcmp(M.keys[3], "MEASURE") && M.note && strstr(M.note, "press MEASURE"));
     dt_render(); expect("it fits, note and all", !dt_gfx_overflow()); shot("choke_idle");
     attached = PART_CHOKE; keyl("MEASURE"); dt_build_model();
@@ -2949,13 +2966,70 @@ int main(int argc, char **argv) {
     dt_render(); expect("it fits", !dt_gfx_overflow()); shot("choke_measured");
     help_fits("Choke Check", V_CHOKE); dt_render(); shot("help_choke");
     keyl("BACK");
-    row(9, DT_MENU_ROW_H); loop_once(); dt_build_model();
+    row(9, DT_CHOKE_ROW_H); loop_once(); dt_build_model();
     expect("a tap on a band's row: Loss / Gain there, wide", U.view == V_CHART && U.chart == DT_CHART_LOSS && dt_band == 9 && U.s21_wide && frequency1 == 31000000 && M.chart_n);
     dt_render(); expect("it fits", !dt_gfx_overflow()); shot("loss_choke");
     attached = PART_ANTENNA; keyl("BACK");
+
+    // 6m and 2m: their own sweep, on VHF/UHF with its own THRU step
+    cal_with(1, 0);                                        // VHF/UHF without the THRU step
+    dt_go(V_ADV, A_CHOKE); push(); attached = PART_CHOKE; keyl("MEASURE"); dt_build_model();
+    snprintf(b, sizeof b, "VHF/UHF has no THRU step: HF measured (20m %s), 6m %s and 2m %s", M.items[5].value, M.items[10].value, M.items[11].value);
+    expect(b, !strcmp(M.items[5].value, "\x81" "36 dB") && !strcmp(M.items[10].value, "-") && !strcmp(M.items[11].value, "-"));
+    for (int i = 0; i < 10; i++) jog(1);
+    dt_build_model();
+    expect("on 6m: THRU for VHF/UHF, and UP and DOWN still there", U.sel == 10 && M.s21_need == 1 && !strcmp(M.keys[3], "THRU") && !strcmp(M.keys[1], "UP") &&
+           M.note && strstr(M.note, "VHF/UHF"));
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("choke_vhf_thru");
+    keyl("THRU"); expect("THRU: the step, for VHF/UHF", U.view == V_CAL_STEP && U.cal_step == 3 && !strcmp(dt_cal_name, "VHF/UHF") && frequency0 == 45000000);
+    attached = PART_THRU; push();
+    expect("measured: back in Choke Check", U.view == V_CHOKE && (slots[1]._cal_status & CALSTAT_ET));
+    attached = PART_CHOKE; keyl("MEASURE"); dt_build_model();
+    snprintf(b, sizeof b, "the same choke: 20m %s, 6m %s, 2m %s (-23 and -14 dB)", M.items[5].value, M.items[10].value, M.items[11].value);
+    expect(b, !strcmp(M.items[5].value, "\x81" "36 dB") && !strcmp(M.items[10].value, "\x81" "23 dB") && !strcmp(M.items[11].value, "\x81" "14 dB"));
+    for (int i = 0; i < 11; i++) jog(1);
+    dt_build_model();
+    // The THRU cable's 0.8 ns, which the choke does not have, is 42 degrees of phase on 2m: the dB
+    // stays right, but R comes out below zero (|Z| 552, really 482), so it says the jig is in the way
+    snprintf(b, sizeof b, "on 2m R is below zero, and the note says why: \"%s\"", M.note ? M.note : "-");
+    expect(b, U.sel == 11 && (U.ck_bad >> 11 & 1) && M.items[11].value_warn && M.note && !strcmp(M.note, "2m: the jig's leads upset this. Press JIG, or shorten them."));
+    dt_render(); expect("twelve rows fit, note and all", !dt_gfx_overflow()); shot("choke_vhf_measured");
+
+    // The jig: leads of 0.15 uH, and 0.4 pF across the gap between them
+    attached = PART_CHOKE_JIG; keyl("MEASURE"); dt_build_model();
+    snprintf(b, sizeof b, "in the jig, nothing taken out: 20m %s %u, 6m %s %u, 2m %s %u ohm", M.items[5].value, (unsigned)U.multi_f[5],
+             M.items[10].value, (unsigned)U.multi_f[10], M.items[11].value, (unsigned)U.multi_f[11]);
+    expect(b, !strcmp(M.keys[4], "JIG"));
+    keyl("JIG"); dt_build_model();
+    expect("JIG: join the leads, then JIG", U.ck_step == 1 && M.note && strstr(M.note, "join the two leads"));
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("choke_jig_join");
+    attached = PART_JIG; keyl("JIG"); dt_build_model();
+    expect("joined, both groups: now part them (MEASURE skips it)", U.ck_step == 2 && (U.ck_jig & 3) == 3 && M.note && strstr(M.note, "part the leads"));
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("choke_jig_apart");
+    attached = PART_JIG_APART; keyl("JIG");
+    expect("apart: kept for both groups, nothing amiss", U.ck_step == 0 && (U.ck_jig & 3) == 3 && dt_ck_jig[11][2][0] != 0 && !U.ck_bad);
+    attached = PART_CHOKE_JIG; keyl("MEASURE"); dt_build_model();
+    snprintf(b, sizeof b, "the jig taken out: 20m %s %u, 6m %s %u, 2m %s %u ohm (true 6.0 k, 1409, 482)", M.items[5].value, (unsigned)U.multi_f[5],
+             M.items[10].value, (unsigned)U.multi_f[10], M.items[11].value, (unsigned)U.multi_f[11]);
+    expect(b, !strcmp(M.items[5].value, "\x81" "36 dB") && !strcmp(M.items[10].value, "\x81" "23 dB") && !strcmp(M.items[11].value, "\x81" "14 dB") &&
+           abs((int)U.multi_f[5] - 6000) < 30 && abs((int)U.multi_f[10] - 1409) < 5 && abs((int)U.multi_f[11] - 482) < 3);
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("choke_jig_measured");
+    keyl("JIG"); attached = PART_JIG; keyl("JIG"); keyl("MEASURE");       // the open step skipped
+    attached = PART_CHOKE_JIG; keyl("MEASURE"); dt_build_model();
+    snprintf(b, sizeof b, "without the leads apart, 2m reads %u ohm: the gap's 0.4 pF is beside it", (unsigned)U.multi_f[11]);
+    expect(b, (U.ck_jig & 3) == 3 && dt_ck_jig[11][2][0] == 0 && abs((int)U.multi_f[11] - 482) > 3 && abs((int)U.multi_f[5] - 6000) < 300);
+    // Long leads: 1.5 uH and 3 pF
+    jig_l = 1.5e-6; jig_c = 3e-12;
+    keyl("JIG"); attached = PART_JIG; keyl("JIG"); attached = PART_JIG_APART; keyl("JIG");
+    attached = PART_CHOKE_JIG; keyl("MEASURE"); dt_build_model();
+    snprintf(b, sizeof b, "long leads: the rows it warns on (bits %03x), on 2m among them, and says so", U.ck_bad);
+    expect(b, (U.ck_bad >> 11 & 1) && !(U.ck_bad & 0x1ff) && M.items[11].value_warn && !M.items[11].stars && M.note && strstr(M.note, "2m: the jig's leads"));
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("choke_jig_long");
+    jig_l = 0.15e-6; jig_c = 0.4e-12; U.ck_jig = 0; U.ck_bad = 0;
+    attached = PART_ANTENNA; keyl("BACK");
     slots[0]._cal_status &= (uint16_t)~CALSTAT_ET;         // HF ALL without the THRU step
     dt_go(V_ADV, A_CHOKE); push(); dt_build_model();
-    expect("without the THRU step in HF ALL it asks for it", U.view == V_CHOKE && M.s21_need == 1 && !strcmp(M.keys[1], "THRU") && M.note && strstr(M.note, "HF ALL"));
+    expect("without the THRU step in HF ALL it asks for it", U.view == V_CHOKE && M.s21_need == 1 && !strcmp(M.keys[3], "THRU") && M.note && strstr(M.note, "HF ALL"));
     dt_render(); expect("it fits", !dt_gfx_overflow());
     keyl("THRU"); expect("THRU: the step, for HF ALL", U.view == V_CAL_STEP && U.cal_step == 3 && !strcmp(dt_cal_name, "HF ALL") && frequency0 == 1500000 && frequency1 == 31000000);
     attached = PART_THRU; push();
@@ -2963,7 +3037,7 @@ int main(int argc, char **argv) {
     attached = PART_ANTENNA; keyl("BACK");
     slot_used[0] = false; slot_used[3] = false;
     dt_go(V_ADV, A_CHOKE); push(); dt_build_model();
-    expect("with nothing calibrated over HF: CAL", M.s21_need == 2 && !strcmp(M.keys[1], "CAL"));
+    expect("with nothing calibrated over HF: CAL", M.s21_need == 2 && !strcmp(M.keys[3], "CAL") && M.note && strstr(M.note, "Calibrate HF ALL"));
     keyl("CAL"); expect("...which opens Calibrate on HF all bands", U.view == V_CAL_SETUP && U.sel == 0);
     keyl("MENU");
 
@@ -3151,6 +3225,66 @@ int main(int argc, char **argv) {
     memcpy(slots, keep, sizeof keep); memcpy(slot_used, used, sizeof used); memcpy(fake_flash, page, sizeof page);
     DT_CFG_BAND = cfg_band; attached = PART_ANTENNA;
     custom_reboot();
+  }
+#endif
+#ifdef DT_RES_MARK
+  printf("36. Smith and R + jX charts: where X crosses zero (#76)\n");
+  { char b[160];
+    #define RES_SNAP(n) (dt_build_model(), dt_render(), expect(n " fits its display list", !dt_gfx_overflow()), shot(n))
+    attached = PART_ANTENNA; n_res = 1; res[0] = (typeof(res[0])){14.05e6, 60, 12};
+    dt_select_band(5); dt_band = 5;
+    U.chart_adv = 1; U.chart = DT_CHART_SMITH; U.mk_set = 0; dt_go(V_CHART, 0); loop_once(); dt_build_model();
+    snprintf(b, sizeof b, "the 20m dipole: one resonance, %.4f MHz, R %.1f, SWR %.2f, Smith at %.3f", M.res_f / 1e6, M.res_r, M.res_swr, M.res_x[0]);
+    expect(b, M.cal && M.res_n == 1 && M.res_sel == 0 && fabs((double)M.res_f - 14.05e6) < 5e3 && fabsf(M.res_r - 60) < 1 &&
+           fabsf(M.res_swr - 1.2f) < 0.02f && fabsf(M.res_x[0] - 10.0f / 110) < 0.01f);
+    RES_SNAP("res_smith");
+    keyl("CHART"); loop_once(); dt_build_model();
+    expect("R + jX: the same one, a third of the way along the 20m view", U.chart == DT_CHART_RX && M.res_n == 1 && fabs((double)M.res_f - 14.05e6) < 5e3 &&
+           fabsf(M.res_x[0] - (14.05f - 13.825f) / 0.7f) < 0.01f);
+    RES_SNAP("res_rx");
+    keyl("CHART"); loop_once(); dt_build_model();
+    expect("the SWR chart has no marks", U.chart == DT_CHART_SWR && !M.res_n);
+    // A 40m / 20m fan dipole on a typed range, 5 to 16 MHz: two series resonances, a parallel one between
+    { freq_t lo0 = dt_custom_lo, hi0 = dt_custom_hi;
+      n_res = 2; res[0] = (typeof(res[0])){7.10e6, 55, 14}; res[1] = (typeof(res[1])){14.20e6, 65, 14};
+      dt_custom_lo = 5000000; dt_custom_hi = 16000000; dt_open_band(DT_BAND_CUSTOM); loop_once();
+      U.chart_adv = 1; U.chart = DT_CHART_RX; U.mk_set = 1; dt_go(V_CHART, 0); loop_once();
+      U.mk = (uint8_t)((14.2 - 5.0) / 11.0 * (DT_CHART_MAX - 1) + 0.5); dt_build_model();
+      snprintf(b, sizeof b, "three crossings (%d), the line under the chart is the one nearest the marker: %.4f MHz", M.res_n, M.res_f / 1e6);
+      expect(b, M.cal && M.res_n == 3 && M.res_sel == 2 && fabs((double)M.res_f - 14.2e6) < 60e3);
+      RES_SNAP("res_rx_fan");
+      U.chart = DT_CHART_SMITH; loop_once(); dt_build_model();
+      expect("the parallel one sits out to the right on the Smith chart", M.res_n == 3 && M.res_x[1] > 0.5f && M.res_x[0] < 0.2f && M.res_x[2] < 0.2f);
+      U.mk = 15; dt_build_model();
+      expect("marker moved low: the line describes the 7.1 MHz one", M.res_sel == 0 && fabs((double)M.res_f - 7.1e6) < 60e3);
+      RES_SNAP("res_smith_fan");
+      keyl("BACK"); dt_custom_lo = lo0; dt_custom_hi = hi0; U.chart_adv = 1; U.chart = DT_CHART_RX;
+    }
+    // A flat X, as on the user's 40m vertical (H4, 2026-12-17): a hump that peaks only a little
+    // past the dead band. The crossings are where the raw values cross, not a line across the gap.
+    { dt_select_band(3); dt_band = 3; U.chart = DT_CHART_RX; U.mk_set = 1; dt_go(V_CHART, 0); loop_once();
+      int np = sweep_points; double h = (np - 1) / 2.0, w = 0.23 * (np - 1);   // X = 0 at h +- w
+      for (int i = 0; i < np; i++) {
+        double complex z = 50 + I * 2.5 * (1 - (i - h) * (i - h) / (w * w));   // X peaks at +2.5 ohm
+        double complex g = (z - 50) / (z + 50);
+        measured[0][i][0] = (float)creal(g); measured[0][i][1] = (float)cimag(g);
+      }
+      U.mk = 0; dt_build_model();
+      double want = (h - w) / (np - 1), got = M.res_n ? M.res_x[M.res_sel] : -1;
+      snprintf(b, sizeof b, "a flat 2.5 ohm hump: %d crossings, the first at %.4f of the sweep (true %.4f)", M.res_n, got, want);
+      expect(b, M.res_n == 2 && fabs(got - want) < 0.5 / (np - 1));
+      U.chart = DT_CHART_SMITH; dt_build_model();
+      expect("on the Smith chart, both at the centre", M.res_n == 2 && fabsf(M.res_x[0]) < 0.01f && fabsf(M.res_x[1]) < 0.01f);
+      U.chart = DT_CHART_RX; U.mk_set = 0; loop_once();
+    }
+    // The 20m dipole on 40m: X is negative across the sweep
+    n_res = 1; res[0] = (typeof(res[0])){14.05e6, 60, 12};
+    dt_select_band(3); dt_band = 3; U.mk_set = 0; dt_go(V_CHART, 0); loop_once(); dt_build_model();
+    expect("on 40m: no mark, and the usual note under the chart", M.cal && !M.res_n && M.note);
+    RES_SNAP("res_above");
+    keyl("BACK"); expect_view(V_ADV, -1);
+    dt_select_band(5); dt_band = 5; U.chart = DT_CHART_SWR; U.chart_adv = 0;
+    #undef RES_SNAP
   }
 #endif
   fails += golden_finish(argc, argv);
