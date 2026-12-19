@@ -69,6 +69,20 @@ Edge on a computer.
 Problems with the site itself go to RaveOfTheWaves's installer project, linked
 at the bottom of the site.
 
+## The H4 file is a .dfu now. Where is the .bin?
+
+From DT-2.0 (in final testing: the test builds are on the
+[Releases](../../releases) page) the H4 firmware is in
+two parts, with the stock firmware's factory calibration left untouched
+between them. Only a `.dfu` or a `.hex` can carry
+that, so there is no `.bin`: a `.bin` of both parts would write zeros over the
+factory calibration. The Windows kit installs the `.dfu` for you. With
+dfu-util it is `dfu-util -a 0 -D` and the name of the `.dfu` file, then switch
+off and on. An update from DT-1.x keeps your calibrations, saved results and
+settings. If the second part is missing, the H4 says so on its screen and goes
+to update mode: install the `.dfu` again. The 2.8" H and the F V2 still use a
+`.bin`.
+
 ## How do I go back to the stock firmware?
 
 Flash the backup you made before installing, the same way you flashed
@@ -92,6 +106,37 @@ trust, calibrate each range you use with your own kit (about a minute). On the
 No. They are kept in the unit's own memory. On an H4 with an SD slot (hardware
 4.3 and later), **Settings → Back up to SD** puts a spare copy on the card, and
 **Restore from SD** brings it back.
+
+## My band is not in the lists (4m, 8m, ADS-B, PMR446). How do I measure it?
+
+On the H4, from DT-2.0 (in final testing: the test builds are on the
+[Releases](../../releases) page), with a **Custom range**: a band of your own.
+In Antenna Check press BAND and open the fifth row, Custom range. Type a Start and
+an End, then select Use this range. Or tap the boxed TARGET value in Antenna
+Check and type any frequency: if no band has it, DipStick makes a custom range
+5% either side of it. Antenna Check, the charts and Tune Mode all run on it.
+
+It needs a calibration that covers it. The easy way is **Calibrate →
+Everything**, once: one rough calibration over 1.5 to 1000 MHz, used only where
+no other calibration reaches. For the best readings on a range you use a lot,
+calibrate This band only with the range on screen.
+
+The H4's band list itself stays as it is. 4m is a custom range of 70 to 72 MHz
+(or your country's edges), and 970 to 1100 MHz covers ADS-B 978 and 1090.
+DT-1.17 and earlier do not have the Custom range. On the 2.8" H it comes with
+Lite 0.18, which is still in testing. The F V2 has ADS-B 978 and 1090 as bands
+and no custom range yet.
+
+
+## It says NO CAL or NOT CALIBRATED HERE, and the number is gray
+
+Nothing is calibrated for that band or frequency. From DT-2.0 the H4 still
+shows a number there, in gray and with no GOOD, OK or HIGH, because an
+uncorrected reading can look fine on a dummy load and mean nothing. In Antenna
+Check press CAL and calibrate. In Tune Mode, NOT CALIBRATED HERE means no
+calibration covers the frequency you tuned to: move to a frequency that is
+covered, or calibrate a range that covers it. Calibrating Everything once
+fills the gaps between the ranges.
 
 ## My H4 says 128 KB in STM32CubeProgrammer. Can I use it?
 
@@ -185,6 +230,11 @@ and points to a calibration done with something connected, or very lossy coax.
 Quick check: with nothing connected the same setup should read a very high SWR,
 and with the 50 ohm load about 1.0.
 
+From DT-2.0 on the H4 there is a second NO DIP line, "Best SWR is 10 or more:
+no match here." That one is not a flat curve: the antenna matches nowhere in
+the sweep, so there is no trim advice to give. Check that it is the right band,
+then the antenna and the feed line.
+
 ## Taps land in the wrong place, or a key answers when I press beside it
 
 Run the touch calibration again, and use the stylus or a fingernail for it,
@@ -205,6 +255,25 @@ there is no USB connection to PC programs yet.
 No. A NanoVNA measures antennas and cables by sending out its own small
 signal. Never connect a transmitter to it: that can damage it. For power you
 need an RF power meter, or a tinySA with enough attenuation in line.
+
+## What are Loss / Gain, Filter Check and Choke Check?
+
+The PORT 2 screens, new on the H4 in DT-2.0 (in final testing), under
+**Advanced**. They measure what gets from PORT 1 to PORT 2:
+
+- **Loss / Gain**: how many dB a cable, an attenuator, a switch or a small
+  preamp loses or adds, as a curve with a marker.
+- **Filter Check**: what kind of filter it is, what your band loses in it and
+  where it passes.
+- **Choke Check**: how many dB a common-mode choke blocks on each HF band, with
+  green, yellow or red for good, okay or not effective.
+
+They need a calibration with the THRU step: after OPEN, SHORT and LOAD, join
+PORT 1 to PORT 2 with your cables and press MEASURE. A PORT 2 screen that
+finds it missing offers a THRU key. Readings past about 60 dB of loss are
+shown as "at least 60 dB", which is as far as the H4 can tell. These screens
+are for small signals: never connect a radio's or an amplifier's output to
+either port. The 2.8" H does not have the room for them.
 
 ## Is there a Smith chart on the 2.8" H? Why "Lite"?
 
