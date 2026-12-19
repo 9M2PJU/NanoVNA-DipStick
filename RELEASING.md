@@ -47,9 +47,14 @@ Please don't open a new issue just to say a build works.
 
 ## When a version is ready
 
-- **Two different units** have passed every line, with a link to each report.
-  Only real units count, not the simulator.
-- If the release has more than one file, the two units can be spread across
+- **A version that only fixes things:** one unit has passed every line, with a
+  link to its report. Reports keep being collected on the release itself, and
+  a quick follow-up version comes out if something turns up.
+- **A version that changes how the firmware is installed or where things are
+  stored** (DT-2.0 is one, and so is any change to an install kit): **two
+  different units** have passed every line, with a link to each report.
+- Only real units count, not the simulator.
+- If the release has more than one file, the units can be spread across
   them, but at least one has run each file through the checks listed for it.
 - No failure is still open that the maintainer considers blocking.
 - The release is built from the same source as the last test build.
