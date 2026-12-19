@@ -19,8 +19,8 @@
  */
 MEMORY
 {
-    flash0  : org = 0x08000000, len = 182k   /* DipStick: 256k - 2k config - 7x10k cal - 2k saved results */
-    flash1  : org = 0x00000000, len = 0
+    flash0  : org = 0x08000000, len = 142k   /* DipStick part A: ends where the stock firmware's calibration slot 0 begins */
+    flash1  : org = 0x08028000, len = 22k    /* DipStick part B: above stock slot 0, up to DipStick's own slots (flash7) */
     flash2  : org = 0x00000000, len = 0
     flash3  : org = 0x00000000, len = 0
     flash4  : org = 0x00000000, len = 0
@@ -89,6 +89,40 @@ REGION_ALIAS("BSS_RAM", ram0);
 /* RAM region to be used for the default heap.*/
 REGION_ALIAS("HEAP_RAM", ram0);
 
+/* DipStick 2.0: the firmware is in two parts.
+
+     0x08000000  part A (flash0, 142 KB)  start-up, code and most constant data
+     0x08023800  18 KB, NEVER WRITTEN     the stock firmware's calibration slot 0, the factory
+                                          calibration: at 0x08023800 on NanoVNA-D and nanovna.com
+                                          1.2.50, at 0x08024000 on nanovna.com 1.2.27
+     0x08028000  part B (flash1, 22 KB)   constant data only: four of DipStick's fonts (huge,
+                                          big, title and the key font)
+     0x0802D800  flash7                   DipStick's calibration slots, saved results, settings
+
+   The layout and the linker rule below are KJ5HST's (issue #147), tried on his H4.
+
+   Part B starts and ends with a mark that carries this build's number (ui.c). Part A checks
+   both before DipStick draws anything, so a part B that is missing, cut short or from another
+   build is reported on the screen and never used. The end mark is the last thing written.
+
+   A raw .bin of both parts would run from 0x08000000 to the end of part B, with zeros over
+   the stock slot in between: flashing that erases the factory calibration. So the build makes
+   a .hex and a DfuSe .dfu, which hold the two parts only, and its .bin is part A alone.
+
+   This rule has to come before rules.ld, or the generic .rodata rule takes the fonts first. */
+SECTIONS
+{
+    .dt_partb : ALIGN(4)
+    {
+        __dt_partb_start = .;
+        KEEP(*(.dt_partb_head))
+        *dt_fonts.o(.rodata.dt_font_huge* .rodata.dt_font_big* .rodata.dt_font_title* .rodata.dt_font_bodyb*)
+        . = ALIGN(4);
+        KEEP(*(.dt_partb_tail))
+        __dt_partb_end = .;
+    } > flash1
+}
+
 /* Generic rules inclusion.*/
 INCLUDE rules.ld
 
@@ -111,9 +145,23 @@ ASSERT(ORIGIN(flash7) == __dt_save_area,
 ASSERT(ORIGIN(flash0) + LENGTH(flash0) <= __dt_save_area,
        "flash0 runs into the calibration area")
 
-/* DipStick: the image must end before the stock NanoVNA-D calibration slot 0 (0x08023800,
+/* DipStick: part A must end before the stock NanoVNA-D calibration slot 0 (0x08023800,
    DT_OLD_BASE in vna_modules/dt_analyzer.c). dfu-util and CubeProgrammer erase every page the
-   image touches, so a longer image erases a factory calibration before it can be imported.
-   .data is the last section the image holds. */
+   image touches, so a longer part A erases a factory calibration before it can be imported.
+   .data is the last section part A holds. */
 ASSERT(LOADADDR(.data) + SIZEOF(.data) <= 0x08023800,
-       "DipStick: the H4 image runs into stock calibration slot 0 (0x08023800)")
+       "DipStick: part A of the H4 image runs into stock calibration slot 0 (0x08023800)")
+ASSERT(ORIGIN(flash0) + LENGTH(flash0) == 0x08023800,
+       "DipStick: flash0 (part A) must end at stock calibration slot 0 (0x08023800)")
+
+/* DipStick: part B lies between the stock slot 0 area (never written, up to 0x08028000 in
+   both stock layouts) and DipStick's own slots. The flash is erased in pages of 2 KB, so both
+   ends have to be on a page boundary. */
+ASSERT(ORIGIN(flash1) == 0x08028000 && ORIGIN(flash1) % 0x800 == 0,
+       "DipStick: part B must start at 0x08028000, above stock calibration slot 0 in both stock layouts")
+ASSERT(ORIGIN(flash1) + LENGTH(flash1) == ORIGIN(flash7),
+       "DipStick: part B must end where DipStick's calibration slots begin")
+ASSERT(__dt_partb_start == ORIGIN(flash1) && __dt_partb_end <= ORIGIN(flash1) + LENGTH(flash1),
+       "DipStick: part B does not fit between 0x08028000 and DipStick's calibration slots")
+ASSERT(__dt_partb_end - __dt_partb_start >= 16,
+       "DipStick: part B has lost its marks (.dt_partb_head, .dt_partb_tail in ui.c)")

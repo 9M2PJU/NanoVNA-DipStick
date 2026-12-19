@@ -14,12 +14,15 @@
  * any later version.
  */
 #ifdef __DT_ANALYZER__
+#ifndef DT_BANDS_ALL
+#define DT_BANDS_ALL DT_BAND_COUNT   // a build without the custom range (the ports define only DT_BAND_COUNT)
+#endif
 
 //------------------------------------------------------------------------------
 // Band presets (ITU Region 2 / US base edges). Menu groups: see DT_BAND_* in
 // nanovna.h. Region 1/3 edges come from dt_edge_ov via dt_band_lo/hi.
 //------------------------------------------------------------------------------
-const dt_band_t dt_bands[DT_BAND_COUNT] = {
+const dt_band_t dt_bands[DT_BANDS_ALL] = {
   {  1800000,   2000000, "160m"},
   {  3500000,   4000000, "80m" },
   {  5330500,   5406500, "60m" },
@@ -54,6 +57,10 @@ const dt_band_t dt_bands[DT_BAND_COUNT] = {
   { 968000000,  988000000, "ADS-B 978"},
   {1080000000, 1100000000, "ADS-B 1090"},
 #endif
+#ifdef DT_CUSTOM_RANGE
+  // The range the user typed (DT_BAND_CUSTOM). Its edges are dt_custom_lo and dt_custom_hi.
+  {0, 0, "Custom"},
+#endif
 };
 
 // Sparse ITU edge overrides (flash). Bands not listed keep dt_bands[] edges.
@@ -72,6 +79,9 @@ static const struct { uint8_t band, region; freq_t lo, hi; } dt_edge_ov[] = {
 
 freq_t dt_target_freq = 0;   // 0 = use sweep center
 int8_t dt_band = -1;         // -1 = no band preset
+#ifdef DT_CUSTOM_RANGE
+freq_t dt_custom_lo, dt_custom_hi;   // the custom range (dt_ui.c sets and stores it); hi 0 = none set
+#endif
 int8_t dt_mode = DT_MODE_BAND;
 int8_t dt_itu = DT_ITU_R2;
 
@@ -197,6 +207,9 @@ static int dt_itu_table(void) {
 }
 
 freq_t dt_band_lo(int b) {
+#ifdef DT_CUSTOM_RANGE
+  if (b == DT_BAND_CUSTOM) return dt_custom_lo;
+#endif
   if (b < 0 || b >= DT_BAND_COUNT) return 0;
   for (unsigned i = 0; i < sizeof dt_edge_ov / sizeof dt_edge_ov[0]; i++)
     if (dt_edge_ov[i].band == (uint8_t)b && dt_edge_ov[i].region == (uint8_t)dt_itu)
@@ -205,6 +218,9 @@ freq_t dt_band_lo(int b) {
 }
 
 freq_t dt_band_hi(int b) {
+#ifdef DT_CUSTOM_RANGE
+  if (b == DT_BAND_CUSTOM) return dt_custom_hi;
+#endif
   if (b < 0 || b >= DT_BAND_COUNT) return 0;
   for (unsigned i = 0; i < sizeof dt_edge_ov / sizeof dt_edge_ov[0]; i++)
     if (dt_edge_ov[i].band == (uint8_t)b && dt_edge_ov[i].region == (uint8_t)dt_itu)
@@ -226,9 +242,12 @@ void dt_itu_apply(int region) {
 }
 
 freq_t dt_mode_target(int band, int mode) {
-  if (band < 0 || band >= DT_BAND_COUNT) return 0;
+  if (band < 0 || band >= DT_BANDS_ALL) return 0;
   if (mode <= DT_MODE_BAND || mode >= DT_MODE_COUNT)
     return dt_band_center(band);
+#ifdef DT_CUSTOM_RANGE
+  if (band == DT_BAND_CUSTOM) return 0;            // a typed range has no band plan: its middle only
+#endif
   return dt_mode_hz[dt_itu_table()][band][mode - 1];
 }
 
@@ -260,11 +279,16 @@ int dt_mode_cycle(int dir) {
 #define DT_BW_EDGE_LO  0x08  // 2:1 region runs off the low end of the sweep
 #define DT_BW_EDGE_HI  0x10  // 2:1 region runs off the high end of the sweep
 #define DT_FLAT        0x20  // no real dip (dummy load, broadband or very lossy feedline)
-#define DT_OPEN        0x40  // total reflection everywhere: open / short / nothing connected
+#define DT_OPEN        0x40  // total reflection on most of the sweep: open / short / nothing connected
 #define DT_VALID       0x80
 
 #define DT_SWR_OK      2.0f
 #define DT_FLAT_DELTA  0.05f
+// "No load" when most points reflect everything (|G| over 0.99, an infinite SWR) and none dips under
+// 10:1. Not "every point": one stray point under 0.99, or a calibration's own error on a few, turned
+// an open port into HI, steadily or sweep by sweep (#170). A dip under 10:1, even a narrow one (a
+// magnetic loop), is an antenna; a 20m dipole seen on 17m reads about 0.96 and stays HI.
+#define DT_OPEN_SWR    10.0f
 
 static struct {
   freq_t f_dip;
@@ -291,16 +315,17 @@ static freq_t dt_cross(int i, int j, float level) {
 static void prepare_dt_analyzer(uint8_t type, uint8_t update_mask) {
   (void)type;
   if (!(update_mask & MEASURE_UPD_SWEEP)) return;
-  int n = sweep_points, imin = 0;
+  int n = sweep_points, imin = 0, nfull = 0;
   float smin = INFINITY, smax = 0.0f;
   for (int i = 0; i < n; i++) {
     float s = dt_swr_at(i);
+    if (vna_isinff(s)) nfull++;                      // reflects everything
     if (s < smin) { smin = s; imin = i; }
     if (s > smax) smax = s;
   }
   dt.flags = DT_VALID;
   dt.swr = smin;
-  if (vna_isinff(smin)) {                            // nothing usable to measure
+  if (2 * nfull > n && smin >= DT_OPEN_SWR) {        // nothing usable to measure
     dt.flags |= DT_OPEN;
     return;
   }
@@ -432,6 +457,117 @@ static int dt_find_cal_slot(freq_t lo, freq_t hi) {
 }
 
 int dt_cal_slot_for(freq_t lo, freq_t hi) { return dt_find_cal_slot(lo, hi); }
+
+#ifdef DT_S21
+//------------------------------------------------------------------------------
+// PORT 2 (DT-2.0): loss or gain through whatever joins PORT 1 to PORT 2. Every
+// sweep measures it (measured[1]); it is a loss only with a calibration that has
+// the THRU step (CALSTAT_ET), which divides it by the reading of the bare cable.
+//------------------------------------------------------------------------------
+// Sweep point i in dB (20 log10 |S21|), never under -120
+float dt_s21_db(int i) {
+  float re = measured[1][i][0], im = measured[1][i][1], p = re * re + im * im;
+  return p < 1e-12f ? -120.0f : vna_log10f_x_10(p);
+}
+
+// The same at a frequency inside the sweep, on the line between its two nearest points
+float dt_s21_db_at(freq_t f) {
+  int n = sweep_points;
+  if (n < 2 || f <= frequency0) return dt_s21_db(0);
+  if (f >= frequency1) return dt_s21_db(n - 1);
+  float pos = (float)(f - frequency0) * (float)(n - 1) / (float)(frequency1 - frequency0);
+  int i = (int)pos;
+  if (i > n - 2) i = n - 2;
+  float a = dt_s21_db(i);
+  return a + (dt_s21_db(i + 1) - a) * (pos - (float)i);
+}
+
+// What a PORT 2 screen sweeps for band b. Not wide: the band as it is swept everywhere else,
+// half a band each side. Wide: from a third of its center to a little past three times it, to
+// show a filter's skirts and what it does to the second and third harmonic. The custom range is
+// swept as typed either way.
+void dt_s21_window(int b, int wide, freq_t *lo, freq_t *hi) {
+  freq_t l = dt_band_lo(b), h = dt_band_hi(b), m = (h - l) / 2;
+#ifdef DT_CUSTOM_RANGE
+  if (b == DT_BAND_CUSTOM) m = 0;
+  else
+#endif
+  if (wide) {
+    freq_t c = l / 2 + h / 2;
+    *lo = c / 3; *hi = c * 3 + c / 8;                // (23cm: 4.0e9, still inside 32 bits)
+    return;
+  }
+  *lo = l - m; *hi = h + m;
+}
+
+// The calibration for a PORT 2 sweep of lo..hi: one that covers it (with the THRU step when
+// need_thru). Of those, the one that shows most of the wider window wlo..whi; when two show the
+// same, one made on this unit, then the narrower one, which is the finer.
+int dt_s21_slot(freq_t lo, freq_t hi, freq_t wlo, freq_t whi, int need_thru) {
+  int best = -1, best_rank = 0;
+  freq_t best_cover = 0, best_span = 0;
+  for (int id = 0; id < SAVEAREA_MAX; id++) {
+    const properties_t *p = get_properties(id);
+    if (p == NULL || !(p->_cal_status & CALSTAT_APPLY)) continue;
+    if (need_thru && !(p->_cal_status & CALSTAT_ET)) continue;
+    if (p->_cal_frequency0 > lo || p->_cal_frequency1 < hi) continue;
+    freq_t a = p->_cal_frequency0 > wlo ? p->_cal_frequency0 : wlo, b = p->_cal_frequency1 < whi ? p->_cal_frequency1 : whi;
+    freq_t cover = b > a ? b - a : 0, span = p->_cal_frequency1 - p->_cal_frequency0;
+    int rank = dt_cal_rank(p);
+    if (best < 0 || cover > best_cover || (cover == best_cover && (rank < best_rank || (rank == best_rank && span < best_span)))) {
+      best = id; best_cover = cover; best_rank = rank; best_span = span;
+    }
+  }
+  return best;
+}
+
+// Where the curve crosses `level` between point i (at or above it) and point j next to it (below)
+static freq_t dt_s21_cross(int i, int j, float level) {
+  float a = dt_s21_db(i), b = dt_s21_db(j);
+  float t = a - b > 1e-6f ? (a - level) / (a - b) : 0;
+  freq_t fi = getFrequency(i), fj = getFrequency(j);
+  return fj >= fi ? fi + (freq_t)(t * (float)(fj - fi)) : fi - (freq_t)(t * (float)(fi - fj));
+}
+
+// The shape of the sweep in measured[1]. The passband is where the loss stays within 3 dB of
+// the least loss, walked outward from that point: off both ends of the sweep it is no filter
+// (unless there is a dip of 10 dB or more in it: a notch), off the low end a low-pass, off the
+// high end a high-pass, inside the sweep a band-pass. Under -40 dB everywhere: nothing is
+// connected between the ports. A second, closer sweep of the edges is given the first one's
+// least loss as ref, so its 3 dB points are measured down from the same level.
+void dt_filter_analyze(dt_filter_t *r, float ref) {
+  int n = sweep_points, ip = 0, im = 0;
+  float pk = -200, mn = 200;
+  for (int i = 0; i < n; i++) {
+    float d = dt_s21_db(i);
+    if (d > pk) { pk = d; ip = i; }
+    if (d < mn) { mn = d; im = i; }
+  }
+  r->f_peak = getFrequency(ip);
+  if (ref > -199.0f) pk = ref;
+  r->peak_db = pk;
+  r->notch_db = mn; r->f_notch = getFrequency(im);
+  r->f_lo = frequency0; r->f_hi = frequency1;
+  if (n < 3 || pk < -40.0f) { r->type = DT_FILT_NOSIG; return; }
+  float lim = pk - 3.0f;
+  int a = ip, b = ip;
+  if (dt_s21_db(0) >= lim && dt_s21_db(n - 1) >= lim) {
+    if (mn > pk - 10.0f) { r->type = DT_FILT_FLAT; return; }
+    r->type = DT_FILT_NOTCH;                         // its 3 dB edges, walked out from the deepest point
+    a = b = im;
+    while (a > 0 && dt_s21_db(a) < lim) a--;
+    while (b < n - 1 && dt_s21_db(b) < lim) b++;
+    r->f_lo = dt_s21_cross(a, a + 1, lim);
+    r->f_hi = dt_s21_cross(b, b - 1, lim);
+    return;
+  }
+  while (a > 0 && dt_s21_db(a - 1) >= lim) a--;
+  while (b < n - 1 && dt_s21_db(b + 1) >= lim) b++;
+  if (a > 0) r->f_lo = dt_s21_cross(a, a - 1, lim);
+  if (b < n - 1) r->f_hi = dt_s21_cross(b, b + 1, lim);
+  r->type = a == 0 ? DT_FILT_LOW : b == n - 1 ? DT_FILT_HIGH : DT_FILT_BAND;
+}
+#endif // DT_S21
 
 //------------------------------------------------------------------------------
 // Cable Check. With the far end open, a cable's reflection keeps its size but
@@ -578,7 +714,17 @@ float dt_coaxtest_z0(dt_cable_t *c) {
 }
 
 int dt_band_cal_slot(int b) {
-  if (b < 0 || b >= DT_BAND_COUNT) return -1;
+  if (b < 0 || b >= DT_BANDS_ALL) return -1;
+#ifdef DT_CUSTOM_RANGE
+  if (b == DT_BAND_CUSTOM) return dt_custom_hi > dt_custom_lo ? dt_find_cal_slot(dt_custom_lo, dt_custom_hi) : -1;
+  // What dt_select_band() loads: a calibration that covers the whole view, half a band each side,
+  // before one that covers the band alone. Without this the lists could name another calibration
+  // than the one a band is measured with: one made for a custom range can cover a band's own edges
+  // and not its view.
+  { freq_t lo = dt_band_lo(b), hi = dt_band_hi(b), margin = (hi - lo) / 2;
+    int slot = dt_find_cal_slot(lo - margin, hi + margin);
+    if (slot >= 0) return slot; }
+#endif
   return dt_find_cal_slot(dt_band_lo(b), dt_band_hi(b));
 }
 
@@ -602,6 +748,11 @@ void dt_tune_reset(void) { dt_tune_slot = -2; }
 int dt_tune_set(freq_t f) {
   int slot = dt_find_cal_slot(f, f);
   if (slot >= 0 && slot != dt_tune_slot) load_properties(slot);
+#ifdef DT_TUNE_UNCAL
+  // Nothing covers f: do not keep correcting with the calibration of another range, whose
+  // error terms mean nothing here and could read "No load" on any antenna (#165, #147)
+  if (slot < 0) cal_status &= ~CALSTAT_APPLY;
+#endif
   dt_tune_slot = slot;
   set_sweep_points(SWEEP_POINTS_MIN);
   set_sweep_frequency(ST_CW, f);
@@ -724,14 +875,25 @@ int dt_cal_repair(void) {
   #define DT_BAD_SET(idx, v) do { if (v) bad[(idx) >> 3] |= (uint8_t)(1u << ((idx) & 7)); else bad[(idx) >> 3] &= (uint8_t)~(1u << ((idx) & 7)); } while (0)
   int n = cal_sweep_points, fixed = 0;
   if (n > SWEEP_POINTS_MAX) n = SWEEP_POINTS_MAX;
+#ifdef DT_S21
+  // ...and the transmission term, when the calibration has the THRU step. It is 1 / (the THRU
+  // reading), of any size, so it is judged against its own size: more than 30% off the median.
+  for (int k = 0; k < ((cal_status & CALSTAT_ET) ? 4 : 3); k++) {
+#else
   for (int k = 0; k < 3; k++) {                      // directivity, source match, tracking
+#endif
     float (*x)[2] = current_props._cal_data[k];
     for (int i = 0; i < n; i++) {
       float re[7], im[7];
       int lo = i - 3 < 0 ? 0 : i - 3, hi = i + 4 > n ? n : i + 4, m = 0;
       for (int j = lo; j < hi; j++, m++) { re[m] = x[j][0]; im[m] = x[j][1]; }
+#ifdef DT_S21
+      float mr = dt_med7(re, m), mi = dt_med7(im, m), dr = x[i][0] - mr, di = x[i][1] - mi;
+      DT_BAD_SET(i, dr * dr + di * di > (k < 3 ? 0.01f : 0.09f * (mr * mr + mi * mi)));
+#else
       float dr = x[i][0] - dt_med7(re, m), di = x[i][1] - dt_med7(im, m);
       DT_BAD_SET(i, dr * dr + di * di > 0.01f);
+#endif
     }
     for (int i = 0; i < n; i++) {
       if (!DT_BAD_GET(i)) continue;
@@ -758,9 +920,15 @@ int dt_cal_repair(void) {
 
 // Returns saved slot that was loaded, or -1 if none matched
 int dt_select_band(int b) {
-  if (b < 0 || b >= DT_BAND_COUNT) return -1;
+  if (b < 0 || b >= DT_BANDS_ALL) return -1;
   freq_t lo = dt_band_lo(b), hi = dt_band_hi(b);
   freq_t margin = (hi - lo) / 2;                     // show half a band each side
+#ifdef DT_CUSTOM_RANGE
+  if (b == DT_BAND_CUSTOM) {
+    if (hi <= lo) return -1;                         // none set
+    margin = 0;                                      // what was typed is what is swept
+  }
+#endif
   freq_t start = lo - margin, stop = hi + margin;
   // Prefer a slot covering the whole view, then one covering at least the band
   int slot = dt_find_cal_slot(start, stop);

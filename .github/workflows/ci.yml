@@ -33,10 +33,24 @@ jobs:
           arm-none-eabi-size build/H4.elf
           heap=$(grep -oP '0x[0-9a-f]+(?=\s+__heap_base__ = )' build/H4.map | head -1)
           ram=$(( heap - 0x20000000 ))
-          bin=$(stat -c %s build/H4.bin)
           echo "### Size" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Firmware: $bin bytes (limit 145408: stock calibration slot 0; the linker checks it)" >> "$GITHUB_STEP_SUMMARY"
+          # The H4 image is in two parts around the stock calibration slot. This checks the
+          # parts, the .dfu and the .hex against each other and fails the build if they disagree.
+          python3 tools/check_h4_parts.py build > parts.txt || { cat parts.txt; exit 1; }
+          cat parts.txt
+          sed -n 's/^Part /- Part /p' parts.txt >> "$GITHUB_STEP_SUMMARY"
           echo "- Fixed RAM: $ram bytes (limit 32768, guaranteed on 128 KB-reporting H4s)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The SD card buffers start on a multiple of 4
+        run: |
+          # FatFs reads and writes these a word or two at a time, and a two-word access anywhere
+          # else stops the processor (issue #262)
+          for s in DirBuf spi_buffer; do
+            a=$(arm-none-eabi-nm build/H4.elf | awk -v s="$s" '$3 == s { print $1 }')
+            [ -n "$a" ] || { echo "$s is not in H4.elf"; exit 1; }
+            [ $(( 0x$a % 4 )) -eq 0 ] || { echo "$s is at 0x$a, which is not a multiple of 4"; exit 1; }
+            echo "$s at 0x$a"
+          done
 
       - name: Run the simulator tests
         working-directory: tools/sim
@@ -127,7 +141,7 @@ jobs:
 
       - name: Build DipStick Lite (NanoVNA-H)
         run: |
-          cp build/H4.bin H4.bin
+          cp build/H4.dfu build/H4.hex .
           make clean
           make -j"$(nproc)" TARGET=F072
           arm-none-eabi-size build/H.elf
@@ -156,7 +170,8 @@ jobs:
         with:
           name: firmware-and-screens
           path: |
-            H4.bin
+            H4.dfu
+            H4.hex
             build/H.bin
             tools/sim/out/
             tools/sim/out_lite/

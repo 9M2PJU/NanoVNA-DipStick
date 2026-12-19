@@ -259,6 +259,24 @@ ifeq ($(TARGET),F303)
 else
  UDEFS = -DARM_MATH_CM0 -DVERSION=\"$(VERSION)\" 
 endif
+ifeq ($(TARGET),F303)
+# DipStick 2.0: the H4 firmware is in two parts, with the stock firmware's first calibration
+# slot between them (NANOVNA_STM32_F303/STM32F303xC.ld). Every build gets a number, which both
+# parts carry and part A checks at start-up (ui.c). SOURCE_DATE_EPOCH fixes it for a
+# reproducible build.
+ DT_BUILD_EPOCH := $(shell echo $${SOURCE_DATE_EPOCH:-$$(date +%s)})
+ DT_BUILD_ID := 0x$(shell printf '%08x' $(DT_BUILD_EPOCH))
+# The same moment as text, in UTC, for the About screen: it tells one build from another, and a
+# test build that becomes the release stays the same file. (GNU date first, then BSD date.)
+ DT_BUILD_DAY := $(shell date -u -d @$(DT_BUILD_EPOCH) +%Y-%m-%d 2>/dev/null || date -u -r $(DT_BUILD_EPOCH) +%Y-%m-%d)
+ DT_BUILD_HM := $(shell date -u -d @$(DT_BUILD_EPOCH) +%H:%M 2>/dev/null || date -u -r $(DT_BUILD_EPOCH) +%H:%M)
+# The compiler's own __DATE__ and __TIME__ (the "Build Time" of the USB info text) are that moment too
+ export SOURCE_DATE_EPOCH := $(DT_BUILD_EPOCH)
+ UDEFS += -D__DT_PART_B__ -DDT_BUILD_ID=$(DT_BUILD_ID)u -DDT_BUILD_DAY=\"$(DT_BUILD_DAY)\" -DDT_BUILD_HM=\"$(DT_BUILD_HM)\"
+# The .bin holds part A only. A .bin of both parts would carry zeros over the stock slot in
+# between and erase the factory calibration when flashed. Install the .dfu or the .hex.
+ BIN = $(CP) -O binary -R .dt_partb
+endif
 # DipStick Lite with a Smith chart and no SD card support: make TARGET=F072 SMITH=1
 ifeq ($(SMITH),1)
  UDEFS+= -DDT_LITE_SMITH
@@ -297,8 +315,26 @@ include $(RULESPATH)/rules.mk
 DT_HOT_SRC = dsp vna_math
 $(addprefix $(OBJDIR)/,$(addsuffix .o,$(DT_HOT_SRC))): OPT := $(subst -Os,-O2,$(OPT))
 
+ifeq ($(TARGET),F303)
+# The H4's two parts in one DfuSe file: dfu-util erases and writes only the pages each part
+# covers, so the stock calibration slot between them is left alone.
+DT_DFU = $(BUILDDIR)/$(PROJECT).dfu
+all: $(DT_DFU)
+$(DT_DFU): $(BUILDDIR)/$(PROJECT).elf $(BUILDDIR)/$(PROJECT).bin tools/dfuse_pack.py
+	@echo Creating $@
+	@$(CP) -O binary -j .dt_partb $< $(BUILDDIR)/$(PROJECT)-partB.bin
+	@python3 tools/dfuse_pack.py $@ \
+	   0x08000000:$(BUILDDIR)/$(PROJECT).bin \
+	   0x$$($(TRGT)nm $< | awk '$$3 == "__dt_partb_start" {print $$1}'):$(BUILDDIR)/$(PROJECT)-partB.bin
+
+# dfu-util stays in update mode after a .dfu; the second command reads 4 bytes and leaves it.
+flash: $(DT_DFU)
+	dfu-util -d 0483:df11 -a 0 -D $(DT_DFU)
+	-dfu-util -d 0483:df11 -a 0 -s 0x08000000:4:leave -U $(BUILDDIR)/leave.tmp && rm -f $(BUILDDIR)/leave.tmp
+else
 flash: build/$(PROJECT).bin
 	dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D build/$(PROJECT).bin
+endif
 
 dfu:
 	-@printf "reset dfu\r" >/dev/cu.usbmodem401

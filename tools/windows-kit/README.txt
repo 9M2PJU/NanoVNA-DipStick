@@ -51,8 +51,8 @@ NanoVNA-H_DipStick-Lite-*.bin
 dfu-util.exe, libusb-1.0.dll
                            dfu-util 0.11, the program that talks to the H's
                            update mode. Not part of DipStick: see below.
-dfu-util-COPYING.txt       The licence dfu-util comes under.
-libusb-COPYING.txt         The licence libusb comes under.
+dfu-util-COPYING.txt       The license dfu-util comes under.
+libusb-COPYING.txt         The license libusb comes under.
 
 dfu-util is free software under the GNU General Public License, version 2 or
 later, by the dfu-util developers (https://dfu-util.sourceforge.net/).

@@ -143,7 +143,7 @@ const char *info_about[]={
   "  Support DipStick: https://buymeacoffee.com/hamradiodude",
 #elif defined(__DT_ANALYZER__)
   // one entry, two lines: every entry of this table costs fixed RAM, and the H4 has none to spare
-  "Dude Tested edition DT-1.17 (portrait screens)" VNA_SHELL_NEWLINE_STR   // keep in step with DT_VERSION in dt_ui.c
+  "Dude Tested edition DT-2.0 (portrait screens)" VNA_SHELL_NEWLINE_STR    // keep in step with DT_VERSION in dt_ui.c
   "  Support DipStick: https://buymeacoffee.com/hamradiodude",
 #endif
   "Donate support (NanoVNA-D, DiSlord):",
@@ -265,6 +265,9 @@ static THD_FUNCTION(Thread1, arg)
   ui_init();
   //Initialize graph plotting
   plot_init();
+#ifdef __DT_PART_B__
+  dt_partb_check();               // H4: nothing of DipStick is drawn unless part B of the firmware is there
+#endif
 #ifdef __DT_UI__
   dt_ui_start();
 #endif
@@ -288,6 +291,18 @@ static THD_FUNCTION(Thread1, arg)
       shell_function = 0;
       osalThreadDequeueNextI(&shell_thread, MSG_OK);
     }
+#if defined(__DT_UI__) && defined(NANOVNA_F303)
+    // A PC program's `scan` leaves sweeping paused on its own frequencies, and only `resume`
+    // starts it again: NanoVNA-Saver sends that only after a sweep of several segments. The
+    // DT screens have no RESUME key and would wait for a sweep that never comes, so a key or
+    // a touch (a remote `touch` too) does what cmd_resume does. `scan` raises only OP_CONSOLE
+    // (The H4 for now. DipStick Lite on the 2.8-inch H has the same code and gets this with its
+    // next test build, once it has run on a real H.)
+    if ((operation_requested & (OP_LEVER|OP_TOUCH)) && !(sweep_mode & SWEEP_ENABLE) && dt_ui_active()) {
+      update_frequencies();
+      sweep_mode|= SWEEP_ENABLE;
+    }
+#endif
     // Process UI inputs
     sweep_mode|= SWEEP_UI_MODE;
     ui_process();

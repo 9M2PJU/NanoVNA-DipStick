@@ -277,6 +277,13 @@ owner to try, with ukbodypilot credited as the port's author.
   ITU region (Settings → ITU region).
 - **Band presets**: 160m to 23cm, LoRa 433/868/915, Airband, MURS, Marine,
   GMRS/FRS and CB. Each shows which saved calibration covers it.
+- **Custom range** (from DT-2.0, in testing): the last row of BANDS. Type a
+  start and an end frequency and it works like a band of your own, for
+  anything the lists do not have. The sweep is exactly what you typed.
+  **Calibrate → Everything** is one rough calibration over 1.5 to 1000 MHz, used
+  only where no other calibration reaches, so a custom range opens without
+  calibrating first. Or tap TARGET in Antenna Check and type any frequency:
+  it goes to that band, or to a range around the frequency.
 - **Band ▲ / ▼**: the arrow keys either side of BAND in Antenna Check step to
   the next band (30m → 20m, 10m → 6m), no menus.
 - **Charts**: SWR, Smith (with the 2:1 circle) and R + jX across the band, with
@@ -292,6 +299,21 @@ owner to try, with ukbodypilot credited as the port's author.
   needed). Enter the real length and it also works out the velocity factor;
   USE VF saves it as Cable Check's custom VF. Handy for unmarked coax and
   home-made transmission lines.
+- **PORT 2 screens** (H4, from DT-2.0, in testing), under Advanced. They measure
+  what gets from PORT 1 to PORT 2:
+  - **Loss / Gain**: the curve in dB with a marker, across the band or wide (a
+    third of the band's frequency to three times it). For filters, attenuators,
+    amplifiers, cable loss and chokes.
+  - **Filter Check**: connect a filter between the ports and it says what kind
+    it is (band-pass, low-pass, high-pass, notch), how much your band loses in
+    it, where it passes at 3 dB, and what it does at half, twice and three
+    times your frequency.
+  - **Choke Check**: how many dB a common-mode choke blocks on every HF band,
+    160m to 10m, with a rating and its impedance.
+
+  They need the **THRU step** of the calibration: one more reading with a cable
+  joining the two ports. The calibration steps offer it after LOAD (it can be
+  skipped), and a PORT 2 screen that finds it missing asks for it.
 - **Multi-band scan**: best SWR and frequency in every band of a group, for
   multiband antennas, each with a rating of up to five squares.
 - **Tune Mode**: one frequency, live. Big SWR with a five-square rating, impedance, series L or C, return
@@ -322,6 +344,13 @@ owner to try, with ukbodypilot credited as the port's author.
 
 Hardware: **NanoVNA-H4** (STM32F303, 4" screen). For the 2.8" NanoVNA-H, see
 *DipStick Lite* above.
+
+> **DipStick 2.0 test builds install differently.** From 2.0 the H4 file is a
+> `.dfu` or a `.hex`, not a `.bin`, because the firmware is in two parts with
+> the stock firmware's factory calibration between them. The steps below are
+> for DT-1.x. For a 2.0 test build, follow the steps in that test release's
+> notes, and do not flash a `.bin` made from this source: it holds only the
+> first part.
 
 Flashing can't damage an H4: the update (DFU) mode is built into the chip and
 can't be erased, so a flash that goes wrong is always recoverable (see
@@ -409,6 +438,14 @@ whether yours is a 128 KB or a 256 KB unit.
 **After flashing**: switch it off and on. Check Settings → Generator chip
 matches your H4's oscillator chip; updates can reset it. Most new units are
 MS5351; hardware version **4.4_ZK** (on the back label) is **SWC5351**.
+
+**Updating to a newer DipStick** is the same thing again: download the newer
+file from [Releases](../../releases), put the H4 in update mode (Settings →
+Firmware update) and flash it the same way. Your calibrations, saved results
+and settings are kept. There is nothing to compile: the files on the Releases
+page are ready to flash. (If you do build from source, clone this repository.
+The stock NanoVNA-D source builds the stock firmware, and a unit flashed with
+it looks as if nothing had happened.)
 
 ### 128 KB units
 

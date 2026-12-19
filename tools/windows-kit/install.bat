@@ -75,7 +75,9 @@ if errorlevel 1 (
   echo.
   goto :connect
 )
-findstr /i /c:"Cannot open" /c:"LIBUSB_ERROR" "%TEMP%\dipstick_list.txt" >nul
+rem Only the lines about this unit count: another USB device with an update mode of its
+rem own (an audio interface, say) can be listed as "Cannot open" while the H is fine.
+findstr /c:"0483:df11" "%TEMP%\dipstick_list.txt" | findstr /i /c:"Cannot open" /c:"LIBUSB_ERROR" >nul
 if not errorlevel 1 (
   echo.
   echo   The H was found, but Windows won't let this program talk to it.

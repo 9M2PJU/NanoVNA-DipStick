@@ -1030,9 +1030,29 @@ typedef struct {
   const char *name;
 } dt_band_t;
 #if defined(DT_V2) || defined(__DT_LITE__)
-#define DT_BAND_COUNT     26   // with ADS-B 978 and 1090 (the H4 gets them in DT-1.17)
+#define DT_BAND_COUNT     26   // with ADS-B 978 and 1090 (not on the H4: it has the Custom range instead)
 #else
 #define DT_BAND_COUNT     24
+// DT-2.0: "Custom range", a band whose edges the user types. On the H4 first: the other models
+// build without it, so their files stay as they are until it has been tested here.
+#define DT_CUSTOM_RANGE
+// DT-2.0: the PORT 2 screens (Loss / Gain, Filter Check, Choke Check) and the THRU step they
+// need. H4 only, for the same reason.
+#define DT_S21
+// DT-2.0: Tune Mode on a frequency that no calibration covers measures uncalibrated, and does
+// not leave the calibration of another range applied (from romeo-echo-mike's #165; this is what
+// read "No load" on everything in an uncalibrated Custom range, #147). H4 only, as above.
+#define DT_TUNE_UNCAL
+#endif
+#ifdef DT_CUSTOM_RANGE
+// The custom range is one more row of dt_bands[], after the presets. dt_band_lo/hi give its
+// edges, and it is swept exactly as typed (a preset is swept with half a band on each side).
+// This index is for RAM only: what is stored uses fixed numbers (dt_ui.c), so presets added
+// later cannot take its place.
+#define DT_BAND_CUSTOM    DT_BAND_COUNT
+#define DT_BANDS_ALL      (DT_BAND_COUNT + 1)
+#else
+#define DT_BANDS_ALL      DT_BAND_COUNT
 #endif
 // Menu groups (index ranges in dt_bands)
 #define DT_BAND_HF_FIRST    0   // 160m .. 10m
@@ -1052,7 +1072,10 @@ enum {
 };
 // ITU regions for band edges and MODE targets (IARU R1 / R2 / R3)
 enum { DT_ITU_R1 = 1, DT_ITU_R2 = 2, DT_ITU_R3 = 3 };
-extern const dt_band_t dt_bands[DT_BAND_COUNT];  // Region 2 base; use dt_band_lo/hi for edges
+extern const dt_band_t dt_bands[DT_BANDS_ALL];   // Region 2 base; use dt_band_lo/hi for edges
+#ifdef DT_CUSTOM_RANGE
+extern freq_t dt_custom_lo, dt_custom_hi;        // the custom range's edges in Hz; hi 0 = none set
+#endif
 extern freq_t dt_target_freq;
 extern int8_t dt_band;
 extern int8_t dt_mode;
@@ -1119,6 +1142,23 @@ float dt_cable_loss_at(freq_t f);   // one-way loss (dB) at f in the last sweep
 int   dt_coaxtest_open(dt_cable_t *c);
 float dt_coaxtest_z0(dt_cable_t *c);
 int  dt_cal_slot_for(freq_t lo, freq_t hi);
+#ifdef DT_S21
+// PORT 2 (S21): loss or gain through whatever joins PORT 1 to PORT 2
+float dt_s21_db(int i);                      // sweep point i, in dB
+float dt_s21_db_at(freq_t f);                // at a frequency inside the sweep
+void  dt_s21_window(int b, int wide, freq_t *lo, freq_t *hi);
+int   dt_s21_slot(freq_t lo, freq_t hi, freq_t wlo, freq_t whi, int need_thru);
+// What a sweep through a filter looks like
+enum { DT_FILT_NOSIG = 1, DT_FILT_FLAT, DT_FILT_BAND, DT_FILT_LOW, DT_FILT_HIGH, DT_FILT_NOTCH };
+typedef struct {
+  uint8_t type;                // DT_FILT_*
+  float peak_db;               // the least loss in the sweep
+  float notch_db;              // DT_FILT_NOTCH: the most loss
+  freq_t f_peak, f_notch;
+  freq_t f_lo, f_hi;           // the 3 dB edges that were found (band-pass and notch: both; low-pass: f_hi; high-pass: f_lo)
+} dt_filter_t;
+void  dt_filter_analyze(dt_filter_t *r, float ref);   // ref: the least loss to measure 3 dB down from (-200: this sweep's own)
+#endif
 // One sweep point: reflection (gamma) and impedance R + jX in ohms
 void  dt_point(int i, float *gr, float *gi, float *r, float *x);
 // SWR and impedance R + jX at the sweep point nearest f
@@ -1589,6 +1629,7 @@ get_sweep_frequency(uint16_t type)
 
 int caldata_save(uint32_t id);
 bool caldata_verify(uint32_t id);
+void caldata_clear(uint32_t id);     // DipStick on the H4: remove one saved calibration (Calibrate > CLEAR)
 int caldata_recall(uint32_t id);
 const properties_t *get_properties(uint32_t id);
 
@@ -1611,6 +1652,9 @@ void handle_touch_interrupt(void);
 void ui_touch_cal_exec(void);
 void ui_touch_draw_test(void);
 void ui_enter_dfu(void);
+#ifdef __DT_PART_B__
+void dt_partb_check(void);        // H4: stops in update mode unless the second part of the firmware is this build's (ui.c)
+#endif
 
 void ui_message_box(const char *header, const char *text, uint32_t delay);
 
