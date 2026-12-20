@@ -24,6 +24,11 @@ if not exist "dfu-util.exe" (
   goto :end
 )
 
+rem A backspace character. "set /p" drops spaces at the start of what it prints,
+rem so the Working line starts with a dot that the backspace then covers.
+set "BS="
+for /f %%A in ('"prompt $H&for %%B in (1) do rem"') do set "BS=%%A"
+
 rem A dfu-util left running by an earlier try still holds the H4: stop it.
 taskkill /f /im dfu-util.exe >nul 2>&1
 
@@ -198,6 +203,8 @@ rem area is compared with what it was before the install.
 rem CHECK: 0 all as it should be, 1 the stock calibration area changed,
 rem 2 a part of DipStick reads back wrong, 9 could not be checked.
 echo   Step 3 of 3: checking what was written
+set /p "=.%BS%  Working " <nul
+set "DU_QUIET=1"
 set "CHECK=0"
 set "NPARTS=0"
 for %%F in (check-*.dat) do (
@@ -218,6 +225,7 @@ set "DU_LOG=%T_LOG%"
 set "DU_LIMIT=120"
 set "DU_MARK="
 call :run
+set /p "=." <nul
 set "RSIZE=0"
 if exist "%T_PART%" for %%A in ("%T_PART%") do set "RSIZE=%%~zA"
 if not "%RSIZE%"=="%PSIZE%" (
@@ -236,9 +244,8 @@ if not defined CAL_OK (
 if exist "%T_CAL2%" del "%T_CAL2%" >nul 2>&1
 set "DU_ARGS=-d 0483:df11 -a 0 -s 0x08023800:18432 -U "%T_CAL2%""
 set "DU_LIMIT=60"
-set "DU_QUIET=1"
 call :run
-set "DU_QUIET="
+set /p "=." <nul
 set "CSIZE=0"
 if exist "%T_CAL2%" for %%A in ("%T_CAL2%") do set "CSIZE=%%~zA"
 if not "%CSIZE%"=="18432" (
@@ -251,6 +258,8 @@ if errorlevel 1 (
   copy /y "%T_CAL2%" "h4-calarea-after-%TS%.bin" >nul 2>&1
 )
 :cal_done
+echo.
+set "DU_QUIET="
 
 rem ---- Restart --------------------------------------------------------------
 rem Ask the H4 to leave update mode and start DipStick. On some computers
@@ -362,7 +371,7 @@ set /a "R_T=0, R_MT=-1"
 if not defined DU_GRACE set "DU_GRACE=10"
 if exist "%DU_LOG%" del "%DU_LOG%" >nul 2>&1
 start "" /b dfu-util.exe %DU_ARGS% > "%DU_LOG%" 2>&1
-if not defined DU_QUIET set /p "=  Working " <nul
+if not defined DU_QUIET set /p "=.%BS%  Working " <nul
 :run_wait
 >nul ping -n 2 127.0.0.1
 set /a R_T+=1

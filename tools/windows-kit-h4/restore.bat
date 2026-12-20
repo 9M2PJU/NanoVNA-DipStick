@@ -10,6 +10,11 @@ if not exist "dfu-util.exe" (
   echo   dfu-util.exe is missing from this folder.
   goto :end
 )
+rem A backspace character. "set /p" drops spaces at the start of what it prints,
+rem so the Working line starts with a dot that the backspace then covers.
+set "BS="
+for /f %%A in ('"prompt $H&for %%B in (1) do rem"') do set "BS=%%A"
+
 rem A dfu-util left running by an earlier try still holds the H4: stop it.
 taskkill /f /im dfu-util.exe >nul 2>&1
 set "N=0"
@@ -92,7 +97,7 @@ set /a "R_T=0, R_MT=-1"
 if not defined DU_GRACE set "DU_GRACE=10"
 if exist "%DU_LOG%" del "%DU_LOG%" >nul 2>&1
 start "" /b dfu-util.exe %DU_ARGS% > "%DU_LOG%" 2>&1
-if not defined DU_QUIET set /p "=  Working " <nul
+if not defined DU_QUIET set /p "=.%BS%  Working " <nul
 :run_wait
 >nul ping -n 2 127.0.0.1
 set /a R_T+=1
