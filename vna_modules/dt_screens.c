@@ -338,11 +338,12 @@ int dt_stars(float swr) {                               // by the SWR as shown, 
 }
 
 // The rating: five squares, as on DipStick Lite, ending at x_right with their top at y. Each is s
-// wide and the first n are filled: always yellow (a deeper gold on the white Day theme), the rest dim.
+// wide and the first n are filled: yellow (a deeper gold on the white Day theme, and red on Night,
+// which shows nothing but reds), the rest dim.
 static void rating(int x_right, int y, int s, int n) {
   int pitch = s + s / 2 - 1;                           // 14 px squares step 20, 9 px ones step 12
   int x = x_right - 4 * pitch - s;
-  dt_color_t on = T == &dt_themes[2] ? DT_RGB(230, 165, 0) : DT_RGB(255, 208, 0);
+  dt_color_t on = T == &dt_themes[2] ? DT_RGB(230, 165, 0) : T == &dt_themes[1] ? DT_RGB(255, 90, 74) : DT_RGB(255, 208, 0);
   dt_color_t off = T->rule == T->border ? T->muted : T->border;
   for (int i = 0; i < 5; i++) dt_rect(x + i * pitch, y, s, s, i < n ? on : off);
 }

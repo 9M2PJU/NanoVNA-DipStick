@@ -66,7 +66,7 @@
 66_check_75ohm fcca47981eff76ec
 67_status_busiest 842b3c32ada1c6c1
 68_keys_theme0 f9c93596cc736bc7
-69_keys_theme1 974fbdf00c14466f
+69_keys_theme1 04fb69f0eaccb9ff
 70_keys_theme2 8390e272726c37a1
 71_keys_theme3 081e1690132ef522
 72_keys_theme4 78e122efae232680
