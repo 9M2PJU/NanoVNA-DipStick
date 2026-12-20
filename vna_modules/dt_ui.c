@@ -90,7 +90,7 @@ enum { A_SMITH, A_RX, A_COAXT, A_COUNT };   // the SWR Chart is on the main menu
 #ifdef DT_V2
 #define DT_VERSION "DT-1.17"      // the DipStick these ports were last brought up to; they show their own version
 #else
-#define DT_VERSION "DT-2.0"       // shown on the H4's About screen (keep main.c's "info" text in step)
+#define DT_VERSION "DT-2.01"      // shown on the H4's About screen (keep main.c's "info" text in step)
 #endif
 #define DT_FV2_VERSION "V0.17"    // the NanoVNA-F V2 port's own version (the same number is in NANOVNA_F_V2/Makefile)
 #if defined(DT_FV2)
@@ -270,9 +270,11 @@ static struct {
   uint8_t s21_need;                    // as M.s21_need, for the screen that is open
   uint8_t fl_state, fl_busy;           // Filter Check: 0 not measured, 1 measured
 #ifdef DT_CHOKE_JIG
-  uint8_t ck_step;                     // Choke Check's JIG: 0 not asked, 1 join the leads, 2 part them
-  uint8_t ck_jig;                      // bit g: group g's jig measured with its leads joined
-  uint16_t ck_jbad;                    // rows where the JIG steps found the leads not fit to measure with
+  uint8_t ck_step;                     // Choke Check reading its leads: 0 no, 1 join the leads, 2 part them
+  uint8_t ck_jig;                      // bit g: group g's leads measured joined
+  uint8_t ck_done;                     // both lead readings taken since Choke Check was opened
+  uint8_t ck_err;                      // the step just tried: 1 the leads did not read as joined, 2 not as parted
+  uint16_t ck_jbad;                    // rows where the lead readings found the leads not fit to measure with
   uint16_t ck_bad;                     // rows that warn: those, and the ones where the last MEASURE read R below zero
 #endif
   uint8_t fl_inside;
@@ -671,7 +673,7 @@ static const char *dt_help_text(uint8_t view) {
                           "#CONNECTING IT\nThe signal must go through the SHIELD, not the inside of the coax. Join the shield at one end of the choke to the center pin of PORT 1, and the shield at the other end to the center pin of PORT 2.\n"
                           "Two short clip leads will do. For a choke wound with two wires, join both wires together at each end.\n"
 #ifdef DT_CHOKE_JIG
-                          "#THE JIG\nOn 6m and 2m the leads are part of what is measured. JIG takes them out: join them, press JIG, part them, press JIG.\n"
+                          "#6M AND 2M\nOn 6m and 2m the leads are part of what is measured. MEASURE there reads them first: joined, then parted.\n"
 #endif
                           "Select a band to see its curve in Loss / Gain.";
 #endif
@@ -1226,12 +1228,19 @@ static void dt_build_model(void) {
       M.note = note;
     }
 #ifdef DT_CHOKE_JIG
-    else if (U.ck_step) M.note = U.ck_step == 1 ? "JIG: join the two leads where the choke goes, then press JIG."
-                                                : "Now part the leads as far as the choke's ends, then press JIG. MEASURE skips this.";
+    else if (U.ck_step) M.note = U.ck_err == 1 ? "The leads did not read as joined. Clip them together, or shorten them, then MEASURE."
+                               : U.ck_err      ? "The leads still read as joined. Part them, then press MEASURE."
+                               : U.ck_step == 1 ? "6m and 2m, step 1 of 2: clip the two leads together, no choke, then press MEASURE."
+                                                : "Step 2 of 2: part the leads as far as the choke's ends, then press MEASURE.";
     else if (U.sel < U.multi_n && (U.ck_bad >> U.sel & 1)) {
-      dt_cat(dt_cat(note, dt_bands[DT_CHOKE_FIRST + U.sel].name), ": the jig's leads upset this. Press JIG, or shorten them.");
+      dt_cat(dt_cat(note, dt_bands[DT_CHOKE_FIRST + U.sel].name), ": the leads upset this. Shorten them, or BACK and redo.");
       M.note = note;
     }
+    else if (U.sel >= DT_CHOKE_HF && U.sel < U.multi_n && !U.ck_done)
+      M.note = U.multi_state[U.sel] == 1 ? "The leads are still in this reading. Press MEASURE on this row to take them out."
+                                         : "6m and 2m: MEASURE on this row reads the leads first, in two steps.";
+    else if (U.sel >= DT_CHOKE_HF && U.sel < U.multi_n && U.multi_state[U.sel] != 1)
+      M.note = "Leads read. Now put the choke between them and press MEASURE.";
 #endif
     else if (U.sel < U.multi_n && U.multi_state[U.sel] == 1) {   // "20m: about 6.2 k ohm. 30 dB or more is a good choke."
       char *t = dt_cat(dt_cat(note, dt_bands[DT_CHOKE_FIRST + U.sel].name), ": about ");
@@ -1243,7 +1252,7 @@ static void dt_build_model(void) {
     }
     dt_set_keys("BACK", "UP", "DOWN", !U.s21_need ? "MEASURE" : U.s21_need == 1 ? "THRU" : "CAL");
 #ifdef DT_CHOKE_JIG
-    if (!U.s21_need) M.keys[4] = "JIG";
+    if (U.ck_step && !U.s21_need) dt_set_keys("BACK", "MEASURE", NULL, NULL);
 #endif
     break;
   }
@@ -2146,7 +2155,12 @@ static void dt_s21_open(uint8_t view) {
   }
   dt_go(view, 0);                                  // (first: leaving Loss / Gain puts the band back)
   U.s21_need = dt_s21_need();
-  if (view == V_CHOKE) dt_choke_reset();
+  if (view == V_CHOKE) {
+    dt_choke_reset();
+#ifdef DT_CHOKE_JIG
+    U.ck_step = U.ck_jig = U.ck_done = U.ck_err = 0; U.ck_jbad = U.ck_bad = 0;   // the leads may not be the same ones
+#endif
+  }
   // Filter Check rates the filter for the band in use: a result for another band is not this one's
   else if (U.fl_bl != dt_band_lo(dt_band) || U.fl_bh != dt_band_hi(dt_band)) U.fl_state = 0;
 }
@@ -2285,9 +2299,13 @@ static void dt_choke_measure(int step) {
   if (!step) {
     dt_choke_reset();
 #ifdef DT_CHOKE_JIG
-    U.ck_bad = U.ck_jbad;                          // a warning from the reading before goes; what JIG found stays
+    U.ck_bad = U.ck_jbad;                          // a warning from the reading before goes; what the leads showed stays
 #endif
   }
+#ifdef DT_CHOKE_JIG
+  int unjoined = 0;                                // groups with a row that did not read as joined
+  U.ck_err = 0;
+#endif
   U.multi_busy = 1;
   dt_render();
   for (int i = 0; i < U.multi_n; i++) {
@@ -2311,13 +2329,19 @@ static void dt_choke_measure(int step) {
         j[2][0] = j[2][1] = 0;                     // apart: not yet
         U.ck_jig |= 1 << g;
         U.ck_jbad &= ~(1 << i); U.ck_bad &= ~(1 << i);
-        if (!(sv[0] * sv[0] + sv[1] * sv[1] > 0.0025f)) U.ck_jig &= ~(1 << g);   // under 0.05: the leads were not joined
+        // Joined leads read near 1 after the THRU step. Under 0.3 on the group's lowest row (or 0.05
+        // on any) they were not joined, or a choke was still between them: dividing by so little
+        // shows a choke as gain. Under 0.3 higher up, the leads are too long for that band
+        float jp = sv[0] * sv[0] + sv[1] * sv[1];
+        if (!(jp > 0.0025f) || (jp < 0.09f && (i == 0 || i == DT_CHOKE_HF))) unjoined |= 1 << g;
+        else if (jp < 0.09f) { U.ck_jbad |= 1 << i; U.ck_bad |= 1 << i; }
       } else {
         dt_cdiv(sv, j[0], o);
         float a = o[0] * o[0] + o[1] * o[1];
         // Over 0.15 (1.7 pF on 2m) the leads couple or resonate: no small admittance beside the choke
         if (a > 0.0225f) { U.ck_jbad |= 1 << i; U.ck_bad |= 1 << i; }
         if (a < 0.49f) { j[2][0] = sv[0]; j[2][1] = sv[1]; }   // 0.7 or more: the leads were still joined
+        else if (i == DT_CHOKE_HF) U.ck_err = 2;                // (judged on 6m: long leads can resonate on 2m)
       }
       continue;
     }
@@ -2349,11 +2373,23 @@ static void dt_choke_measure(int step) {
     U.multi_f[i] = (freq_t)vna_sqrtf(zr * zr + zi * zi);
     U.multi_state[i] = 1;
   }
+#ifdef DT_CHOKE_JIG
+  U.ck_jig &= ~unjoined;
+#endif
   U.multi_busy = 0;
   last_button = 0;
   if (dt_band >= 0) dt_select_band(dt_band);       // the band again as Antenna Check has it
   U.have = false; U.dirty = true;
 }
+#ifdef DT_CHOKE_JIG
+// MEASURE while Choke Check reads its leads: the step in hand, and on to the next if it read as it should
+static void dt_choke_leads(void) {
+  dt_choke_measure(U.ck_step);
+  if (U.ck_step == 1) { if (U.ck_jig >> 1 & 1) U.ck_step = 2; else U.ck_err = 1; }
+  else if (!U.ck_err) { U.ck_step = 0; U.ck_done = 1; dt_choke_reset(); }   // (readings from before had the leads in them)
+  U.dirty = true;
+}
+#endif
 #endif // DT_S21
 
 //------------------------------------------------------------------------------
@@ -2884,6 +2920,9 @@ static void dt_select(void) {
     break;
   case V_CHOKE:                                    // a band's row: Loss / Gain there, wide
     if (U.multi_busy || U.s21_need || U.sel >= U.multi_n) break;
+#ifdef DT_CHOKE_JIG
+    if (U.ck_step) break;
+#endif
     dt_select_band(DT_CHOKE_FIRST + U.sel);
     U.s21_wide = 1;
     dt_s21_open(V_CHART);
@@ -3142,12 +3181,19 @@ static void dt_key(int k) {
     break;
   case V_CHOKE:                                    // BACK, UP, DOWN, MEASURE (or BACK and THRU / CAL)
     if (U.multi_busy) break;
+#ifdef DT_CHOKE_JIG
+    if (U.ck_step && !U.s21_need) {                // reading the leads: BACK gives it up, MEASURE takes the step
+      if (k == 0) { U.ck_step = U.ck_jig = U.ck_err = 0; U.dirty = true; }
+      else if (k == 1) dt_choke_leads();
+      break;
+    }
+#endif
     if (k == 0) dt_back();
     else if (k < 3) dt_move(k == 1 ? -1 : 1);
     else if (U.s21_need) dt_s21_fix(V_CHOKE);
 #ifdef DT_CHOKE_JIG
-    else if (k == 4) { if (U.ck_step) dt_choke_measure(U.ck_step); U.ck_step = U.ck_step < 2 ? U.ck_step + 1 : 0; U.dirty = true; }
-    else { U.ck_step = 0; dt_choke_measure(0); }
+    else if (U.sel >= DT_CHOKE_HF && !U.ck_done) { U.ck_step = 1; U.ck_err = 0; U.dirty = true; }
+    else dt_choke_measure(0);
 #else
     else dt_choke_measure(0);
 #endif

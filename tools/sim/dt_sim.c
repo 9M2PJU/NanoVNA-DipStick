@@ -2999,7 +2999,13 @@ int main(int argc, char **argv) {
     keyl("THRU"); expect("THRU: the step, for VHF/UHF", U.view == V_CAL_STEP && U.cal_step == 3 && !strcmp(dt_cal_name, "VHF/UHF") && frequency0 == 45000000);
     attached = PART_THRU; push();
     expect("measured: back in Choke Check", U.view == V_CHOKE && (slots[1]._cal_status & CALSTAT_ET));
-    attached = PART_CHOKE; keyl("MEASURE"); dt_build_model();
+    for (int i = 0; i < 10; i++) jog(1);
+    dt_build_model();
+    expect("on 6m, before anything: MEASURE here reads the leads first, and there is no JIG key", U.sel == 10 && !M.keys[4] && !strcmp(M.keys[3], "MEASURE") &&
+           M.note && strstr(M.note, "reads the leads first"));
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("choke_vhf_before");
+    for (int i = 0; i < 10; i++) jog(-1);
+    attached = PART_CHOKE; keyl("MEASURE"); dt_build_model();    // from an HF row: every row, the leads left in
     snprintf(b, sizeof b, "the same choke: 20m %s, 6m %s, 2m %s (-23 and -14 dB)", M.items[5].value, M.items[10].value, M.items[11].value);
     expect(b, !strcmp(M.items[5].value, "\x81" "36 dB") && !strcmp(M.items[10].value, "\x81" "23 dB") && !strcmp(M.items[11].value, "\x81" "14 dB"));
     for (int i = 0; i < 11; i++) jog(1);
@@ -3007,11 +3013,11 @@ int main(int argc, char **argv) {
     // The THRU cable's 0.8 ns, which the choke does not have, is 42 degrees of phase on 2m: the dB
     // stays right, but R comes out below zero (|Z| 552, really 482), so it says the jig is in the way
     snprintf(b, sizeof b, "on 2m R is below zero, and the note says why: \"%s\"", M.note ? M.note : "-");
-    expect(b, U.sel == 11 && (U.ck_bad >> 11 & 1) && M.items[11].value_warn && M.note && !strcmp(M.note, "2m: the jig's leads upset this. Press JIG, or shorten them."));
+    expect(b, U.sel == 11 && (U.ck_bad >> 11 & 1) && M.items[11].value_warn && M.note && !strcmp(M.note, "2m: the leads upset this. Shorten them, or BACK and redo."));
     dt_render(); expect("twelve rows fit, note and all", !dt_gfx_overflow()); shot("choke_vhf_measured");
     // A warning is about its own reading: the next one starts without it. And with nothing joined the
     // sign of R is only noise, so it says nothing about the jig
-    attached = PART_NOISE; keyl("MEASURE"); dt_build_model();
+    jog(-1); jog(-1); attached = PART_NOISE; keyl("MEASURE"); dt_build_model();   // (MEASURE from 10m: on 6m and 2m it would read the leads)
     int neg = 0, good = 0;
     for (int i = 0; i < 12; i++) {
       double f = (dt_band_lo(DT_CHOKE_FIRST + i) / 2 + dt_band_hi(DT_CHOKE_FIRST + i) / 2);
@@ -3025,43 +3031,57 @@ int main(int argc, char **argv) {
     attached = PART_FLAT; flat_db = -10; keyl("MEASURE"); dt_build_model();
     snprintf(b, sizeof b, "then 10 dB, R above zero on every band: 2m %s, no warning left (bits %03x)", M.items[11].value, U.ck_bad);
     expect(b, !U.ck_bad && !strcmp(M.items[11].value, "\x81" "10 dB") && M.items[11].value_warn == 3 && M.items[11].stars == 1);
+    jog(1); jog(1); dt_build_model();
+    expect("on 2m, measured with the leads in: the note says so", U.sel == 11 && M.note && strstr(M.note, "leads are still in this reading"));
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("choke_vhf_leads_in");
+    jog(-1); jog(-1);
 
     // The jig: leads of 0.15 uH, and 0.4 pF across the gap between them
     attached = PART_CHOKE_JIG; keyl("MEASURE"); dt_build_model();
     snprintf(b, sizeof b, "in the jig, nothing taken out: 20m %s %u, 6m %s %u, 2m %s %u ohm", M.items[5].value, (unsigned)U.multi_f[5],
              M.items[10].value, (unsigned)U.multi_f[10], M.items[11].value, (unsigned)U.multi_f[11]);
-    expect(b, !strcmp(M.keys[4], "JIG"));
-    keyl("JIG"); dt_build_model();
-    expect("JIG: join the leads, then JIG", U.ck_step == 1 && M.note && strstr(M.note, "join the two leads"));
+    expect(b, !M.keys[4]);
+    jog(1); jog(1); keyl("MEASURE"); dt_build_model();
+    expect("MEASURE on 2m: step 1, clip the leads together; only BACK and MEASURE", U.sel == 11 && U.ck_step == 1 && M.note && strstr(M.note, "step 1 of 2") &&
+           !strcmp(M.keys[0], "BACK") && !strcmp(M.keys[1], "MEASURE") && !M.keys[2]);
     dt_render(); expect("it fits", !dt_gfx_overflow()); shot("choke_jig_join");
-    attached = PART_JIG; keyl("JIG"); dt_build_model();
-    expect("joined, both groups: now part them (MEASURE skips it)", U.ck_step == 2 && (U.ck_jig & 3) == 3 && M.note && strstr(M.note, "part the leads"));
+    keyl("MEASURE"); dt_build_model();                     // the choke still between them
+    expect("not joined: it says so and stays on step 1", U.ck_step == 1 && U.ck_err == 1 && !(U.ck_jig & 2) && M.note && strstr(M.note, "did not read as joined"));
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("choke_jig_not_joined");
+    attached = PART_JIG; keyl("MEASURE"); dt_build_model();
+    expect("joined, both groups: step 2, part them", U.ck_step == 2 && !U.ck_err && (U.ck_jig & 3) == 3 && M.note && strstr(M.note, "Step 2 of 2"));
     dt_render(); expect("it fits", !dt_gfx_overflow()); shot("choke_jig_apart");
-    attached = PART_JIG_APART; keyl("JIG");
-    expect("apart: kept for both groups, nothing amiss", U.ck_step == 0 && (U.ck_jig & 3) == 3 && dt_ck_jig[11][2][0] != 0 && !U.ck_bad);
+    keyl("MEASURE"); dt_build_model();
+    expect("still joined: it says so and stays on step 2", U.ck_step == 2 && U.ck_err == 2 && !U.ck_done && M.note && strstr(M.note, "still read as joined"));
+    dt_render(); expect("it fits", !dt_gfx_overflow());
+    keyl("BACK"); dt_build_model();
+    expect("BACK gives the steps up: still Choke Check, nothing kept", U.view == V_CHOKE && !U.ck_step && !U.ck_jig && !U.ck_done && !strcmp(M.keys[3], "MEASURE"));
+    attached = PART_JIG; keyl("MEASURE"); keyl("MEASURE"); attached = PART_JIG_APART; keyl("MEASURE"); dt_build_model();
+    expect("both steps: done, nothing amiss, and it asks for the choke", U.ck_step == 0 && U.ck_done && (U.ck_jig & 3) == 3 && dt_ck_jig[11][2][0] != 0 && !U.ck_bad &&
+           !strcmp(M.items[11].value, "-") && M.note && strstr(M.note, "Leads read. Now put the choke"));
+    dt_render(); expect("it fits", !dt_gfx_overflow()); shot("choke_jig_ready");
     attached = PART_CHOKE_JIG; keyl("MEASURE"); dt_build_model();
     snprintf(b, sizeof b, "the jig taken out: 20m %s %u, 6m %s %u, 2m %s %u ohm (true 6.0 k, 1409, 482)", M.items[5].value, (unsigned)U.multi_f[5],
              M.items[10].value, (unsigned)U.multi_f[10], M.items[11].value, (unsigned)U.multi_f[11]);
     expect(b, !strcmp(M.items[5].value, "\x81" "36 dB") && !strcmp(M.items[10].value, "\x81" "23 dB") && !strcmp(M.items[11].value, "\x81" "14 dB") &&
            abs((int)U.multi_f[5] - 6000) < 30 && abs((int)U.multi_f[10] - 1409) < 5 && abs((int)U.multi_f[11] - 482) < 3);
     dt_render(); expect("it fits", !dt_gfx_overflow()); shot("choke_jig_measured");
-    keyl("JIG"); attached = PART_JIG; keyl("JIG"); keyl("MEASURE");       // the open step skipped
-    attached = PART_CHOKE_JIG; keyl("MEASURE"); dt_build_model();
-    snprintf(b, sizeof b, "without the leads apart, 2m reads %u ohm: the gap's 0.4 pF is beside it", (unsigned)U.multi_f[11]);
-    expect(b, (U.ck_jig & 3) == 3 && dt_ck_jig[11][2][0] == 0 && abs((int)U.multi_f[11] - 482) > 3 && abs((int)U.multi_f[5] - 6000) < 300);
-    // Long leads: 1.5 uH and 3 pF
-    jig_l = 1.5e-6; jig_c = 3e-12;
-    keyl("JIG"); attached = PART_JIG; keyl("JIG"); attached = PART_JIG_APART; keyl("JIG");
+    expect("MEASURE on 2m again is the choke, not the steps", U.ck_done && !U.ck_step && U.multi_state[11] == 1);
+    // Long leads: 0.5 uH and 3 pF
+    jig_l = 0.5e-6; jig_c = 3e-12;
+    U.ck_done = 0; keyl("MEASURE"); attached = PART_JIG; keyl("MEASURE"); attached = PART_JIG_APART; keyl("MEASURE");
     attached = PART_CHOKE_JIG; keyl("MEASURE"); dt_build_model();
     snprintf(b, sizeof b, "long leads: the rows it warns on (bits %03x), on 2m among them, and says so", U.ck_bad);
-    expect(b, (U.ck_bad >> 11 & 1) && !(U.ck_bad & 0x1ff) && M.items[11].value_warn && !M.items[11].stars && M.note && strstr(M.note, "2m: the jig's leads"));
+    expect(b, (U.ck_bad >> 11 & 1) && !(U.ck_bad & 0x1ff) && M.items[11].value_warn && !M.items[11].stars && M.note && strstr(M.note, "2m: the leads upset this"));
     dt_render(); expect("it fits", !dt_gfx_overflow()); shot("choke_jig_long");
     attached = PART_NOISE; keyl("MEASURE"); dt_build_model();
-    expect("what JIG found about the leads stays for the next MEASURE", (U.ck_bad >> 11 & 1) && M.items[11].value_warn == 1 && !M.items[11].stars);
+    expect("what the lead readings found stays for the next MEASURE", (U.ck_bad >> 11 & 1) && M.items[11].value_warn == 1 && !M.items[11].stars);
     jig_l = 0.15e-6; jig_c = 0.4e-12;
-    keyl("JIG"); attached = PART_JIG; keyl("JIG"); attached = PART_JIG_APART; keyl("JIG"); attached = PART_CHOKE_JIG; keyl("MEASURE"); dt_build_model();
-    expect("...until JIG is done again, with short leads", !U.ck_bad && M.items[11].stars);
-    U.ck_jig = 0;
+    keyl("BACK"); dt_go(V_ADV, A_CHOKE); push(); dt_build_model();
+    expect("leaving and opening Choke Check again forgets the leads", U.view == V_CHOKE && !U.ck_done && !U.ck_jig && !U.ck_bad);
+    for (int i = 0; i < 11; i++) jog(1);
+    keyl("MEASURE"); attached = PART_JIG; keyl("MEASURE"); attached = PART_JIG_APART; keyl("MEASURE"); attached = PART_CHOKE_JIG; keyl("MEASURE"); dt_build_model();
+    expect("...and with short leads read again, 2m is rated", U.sel == 11 && !U.ck_bad && M.items[11].stars);
     attached = PART_ANTENNA; keyl("BACK");
     slots[0]._cal_status &= (uint16_t)~CALSTAT_ET;         // HF ALL without the THRU step
     dt_go(V_ADV, A_CHOKE); push(); dt_build_model();
