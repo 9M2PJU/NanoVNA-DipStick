@@ -272,9 +272,11 @@ static struct {
 #ifdef DT_CHOKE_JIG
   uint8_t ck_step;                     // Choke Check's JIG: 0 not asked, 1 join the leads, 2 part them
   uint8_t ck_jig;                      // bit g: group g's jig measured with its leads joined
-  uint16_t ck_bad;                     // rows where the jig was not fit to measure with
+  uint16_t ck_jbad;                    // rows where the JIG steps found the leads not fit to measure with
+  uint16_t ck_bad;                     // rows that warn: those, and the ones where the last MEASURE read R below zero
 #endif
   uint8_t fl_inside;
+  freq_t fl_bl, fl_bh;                 // the band it was measured for
   dt_filter_t fl;
   float fl_loss, fl_blk[3];
 #endif
@@ -2145,6 +2147,8 @@ static void dt_s21_open(uint8_t view) {
   dt_go(view, 0);                                  // (first: leaving Loss / Gain puts the band back)
   U.s21_need = dt_s21_need();
   if (view == V_CHOKE) dt_choke_reset();
+  // Filter Check rates the filter for the band in use: a result for another band is not this one's
+  else if (U.fl_bl != dt_band_lo(dt_band) || U.fl_bh != dt_band_hi(dt_band)) U.fl_state = 0;
 }
 
 // The THRU step. It is added to a calibration that is complete and saved: the three steps just
@@ -2257,7 +2261,7 @@ static void dt_filter_measure(void) {
                 U.fl.type == DT_FILT_HIGH ? bl >= U.fl.f_lo :
                 U.fl.type == DT_FILT_NOTCH ? bh >= U.fl.f_lo && bl <= U.fl.f_hi :
                                              bl >= U.fl.f_lo && bh <= U.fl.f_hi;
-  U.fl_busy = 0; U.fl_state = 1;
+  U.fl_busy = 0; U.fl_state = 1; U.fl_bl = bl; U.fl_bh = bh;
   last_button = 0;
   dt_select_band(dt_band);                         // the band again as Antenna Check has it
   U.have = false; U.dirty = true;
@@ -2278,7 +2282,12 @@ static const float dt_ck_none[3][2] = {{1, 0}, {0, 0}, {0, 0}};   // no jig meas
 #endif
 // step 0: the choke; with DT_CHOKE_JIG, 1: the jig with its leads joined, 2: apart
 static void dt_choke_measure(int step) {
-  if (!step) dt_choke_reset();
+  if (!step) {
+    dt_choke_reset();
+#ifdef DT_CHOKE_JIG
+    U.ck_bad = U.ck_jbad;                          // a warning from the reading before goes; what JIG found stays
+#endif
+  }
   U.multi_busy = 1;
   dt_render();
   for (int i = 0; i < U.multi_n; i++) {
@@ -2301,13 +2310,13 @@ static void dt_choke_measure(int step) {
         j[0][0] = sv[0]; j[0][1] = sv[1]; j[1][0] = measured[0][k][0]; j[1][1] = measured[0][k][1];
         j[2][0] = j[2][1] = 0;                     // apart: not yet
         U.ck_jig |= 1 << g;
-        U.ck_bad &= ~(1 << i);
+        U.ck_jbad &= ~(1 << i); U.ck_bad &= ~(1 << i);
         if (!(sv[0] * sv[0] + sv[1] * sv[1] > 0.0025f)) U.ck_jig &= ~(1 << g);   // under 0.05: the leads were not joined
       } else {
         dt_cdiv(sv, j[0], o);
         float a = o[0] * o[0] + o[1] * o[1];
         // Over 0.15 (1.7 pF on 2m) the leads couple or resonate: no small admittance beside the choke
-        if (a > 0.0225f) U.ck_bad |= 1 << i;
+        if (a > 0.0225f) { U.ck_jbad |= 1 << i; U.ck_bad |= 1 << i; }
         if (a < 0.49f) { j[2][0] = sv[0]; j[2][1] = sv[1]; }   // 0.7 or more: the leads were still joined
       }
       continue;
@@ -2327,8 +2336,10 @@ static void dt_choke_measure(int step) {
     sv[0] = y[0] * d[0] - y[1] * d[1]; sv[1] = y[0] * d[1] + y[1] * d[0];
     float p = sv[0] * sv[0] + sv[1] * sv[1] + 1e-12f;
     float zr = 100.0f * sv[0] / p, zi = -100.0f * sv[1] / p;           // Z = 100 / y
-    if (zr < -5 && zr < -0.2f * fabsf(zi)) U.ck_bad |= 1 << i;       // R below 0: no choke does that, so it is the jig
     U.multi_swr[i] = -vna_log10f_x_10(((100 + zr) * (100 + zr) + zi * zi) * 1e-4f);   // S21 = 100 / (100 + Z)
+    // R below 0: no choke does that, so it is the jig. Not judged under -60 dB, what the H4 cannot
+    // tell from nothing: there the sign of R is only noise.
+    if (U.multi_swr[i] >= -60.0f && zr < -5 && zr < -0.2f * fabsf(zi)) U.ck_bad |= 1 << i;
 #else
     float p = sv[0] * sv[0] + sv[1] * sv[1];
     if (p < 1e-12f) p = 1e-12f;
@@ -3282,7 +3293,17 @@ static void dt_touch(int lx, int ly) {
     // here, or taps further down the list land on the row above
     if (dt_list_len() * row_h > DT_KEYS_Y - DT_STATUS_H) row_h = (DT_KEYS_Y - DT_STATUS_H) / dt_list_len();
     int i = (y - DT_STATUS_H) / row_h;
-    if (i < dt_list_len()) { U.sel = i; dt_select(); }
+    if (i < dt_list_len()) {
+#ifndef DT_V2                                        // the H4 first; the ports get it with their next builds
+      if (i != U.sel) {                              // a tap on another row: "press again" does not follow it (#228)
+        U.del_armed = 0; U.sd_armed = 0; U.sd_msg = NULL; U.dfu_armed = 0; U.cal_armed = 0;
+#ifdef DT_CAL_EVERYTHING
+        U.clr_armed = 0;
+#endif
+      }
+#endif
+      U.sel = i; dt_select();
+    }
     return;
   }
   if (U.view == V_ABOUT) {                       // easter egg: 5 taps on the screen

@@ -11,7 +11,8 @@ DipStick is free software with no warranty. You install it at your own risk.
    (Don't run it from inside the zip.)
 2. Double-click install.bat and follow the screen.
    It backs up your H4, installs DipStick, and then reads the H4 back to
-   check what was written.
+   check what was written. Each step takes up to a minute, and a row of
+   dots shows that it is still working.
 3. To go back to what was on your H4 before, double-click restore.bat.
 
 From DipStick 2.0 the file for the H4 is a .dfu, not a .bin. The firmware is
@@ -45,6 +46,21 @@ If it is still not found, Windows needs a driver for the H4's update mode:
 7. Run install.bat again.
 
 
+If it stops partway
+-------------------
+On some computers the transfer to the H4 starts and then stops for good.
+install.bat does not wait for ever: it ends the step after a few minutes,
+shows what happened and says what to do. This does not harm the H4.
+To try again: unplug the H4, switch it off, put it back in update mode and
+run install.bat once more. If it stops again, plug the H4 in through a USB
+hub (that usually fixes it), or use another USB port and a shorter cable.
+
+If install.bat says dfu-util.exe is missing although you unzipped the whole
+kit, your antivirus may have removed it. dfu-util is a well-known free
+program; its source and where it came from are listed at the end of this
+file. Allow it in your antivirus, unzip the kit again and try once more.
+
+
 If something goes wrong
 -----------------------
 Update mode is built into the chip and is not erased by this, so a failed
@@ -61,6 +77,9 @@ What is in this folder
 ----------------------
 install.bat, restore.bat   The installer and the way back (plain text scripts).
 NanoVNA-H4_*.dfu           DipStick for the H4.
+check-*.dat                Copies of the two parts of DipStick, which
+                           install.bat compares with what it reads back.
+                           They are not files to install: never flash them.
 dfu-util.exe, libusb-1.0.dll
                            dfu-util 0.11, the program that talks to the H4's
                            update mode. Not part of DipStick: see below.
