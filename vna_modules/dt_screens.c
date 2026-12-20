@@ -388,14 +388,23 @@ static void build_list(const dt_model_t *m, int row_h) {
 #endif
       dt_color_t vc = it->value_good ? T->good : it->value_warn ? T->warn : (sel ? T->accent_text : T->muted);
 #ifdef DT_S21
-      // Choke Check rates a band three ways and shows them as green, yellow and red: good, okay,
-      // not effective (value_warn 4, 2 and 3). The Night theme keeps to its own reds.
+      // Choke Check rates a band three ways: good, okay, not effective (value_warn 4, 2 and 3), and
+      // marks a row it could not rate (5). Each theme shows the four in its own way:
+      //   DT, Phosphor  green, yellow, red; orange for the mark (Phosphor's own "good" reads as white
+      //                 and its warning is green, so it borrows DT's)
+      //   Night         reds only, to keep night vision: brightest is best, dimmest is not effective
+      //   Day           the same hues, darkened for a white screen
+      //   CB Safe       blue, yellow, vermilion and purple, which stay apart for red-green color blindness
       if (it->value_warn >= 2) {
-        bool day = T == &dt_themes[2];
-        if (T == &dt_themes[1]) vc = it->value_warn == 4 ? T->good : it->value_warn == 2 ? T->text : T->warn;
-        else if (it->value_warn == 4) vc = day ? DT_RGB(11, 122, 59) : DT_RGB(46, 224, 127);   // (Phosphor's own "good" reads as white)
-        else if (it->value_warn == 2) vc = day ? DT_RGB(170, 110, 0) : DT_RGB(255, 208, 0);
-        else vc = day ? DT_RGB(196, 30, 30) : DT_RGB(255, 82, 70);
+        static const dt_color_t ck[DT_THEME_COUNT][4] = {     // [theme][good, okay, not effective, not rated]
+          { DT_RGB(46, 224, 127),  DT_RGB(255, 208, 0),  DT_RGB(255, 82, 70),  DT_RGB(255, 158, 27) },
+          { DT_RGB(255, 138, 112), DT_RGB(200, 70, 58),  DT_RGB(150, 52, 43),  DT_RGB(255, 106, 85) },
+          { DT_RGB(11, 122, 59),   DT_RGB(170, 110, 0),  DT_RGB(196, 30, 30),  DT_RGB(184, 80, 0) },
+          { DT_RGB(46, 224, 127),  DT_RGB(255, 208, 0),  DT_RGB(255, 82, 70),  DT_RGB(255, 158, 27) },
+          { DT_RGB(77, 163, 255),  DT_RGB(240, 228, 66), DT_RGB(235, 100, 20), DT_RGB(214, 130, 180) },
+        };
+        int th = (int)(T - dt_themes);
+        vc = ck[th < DT_THEME_COUNT ? th : 0][it->value_warn == 4 ? 0 : it->value_warn == 2 ? 1 : it->value_warn == 3 ? 2 : 3];
       }
 #endif
       dt_text(r, y + (row_h - dt_font_small.height) / 2, &dt_font_small, vc, DT_RIGHT, it->value);

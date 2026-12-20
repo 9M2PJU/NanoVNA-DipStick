@@ -3074,8 +3074,13 @@ int main(int argc, char **argv) {
     snprintf(b, sizeof b, "long leads: the rows it warns on (bits %03x), on 2m among them, and says so", U.ck_bad);
     expect(b, (U.ck_bad >> 11 & 1) && !(U.ck_bad & 0x1ff) && M.items[11].value_warn && !M.items[11].stars && M.note && strstr(M.note, "2m: the leads upset this"));
     dt_render(); expect("it fits", !dt_gfx_overflow()); shot("choke_jig_long");
+    for (int th = 1; th < DT_THEME_COUNT; th++) {          // the four ratings in every theme
+      static const char *tn[] = {"", "choke_theme_night", "choke_theme_day", "choke_theme_phosphor", "choke_theme_cb"};
+      DT_CFG_THEME = (DT_CFG_THEME & 0xF0) | th; dt_build_model(); dt_render(); expect("it fits", !dt_gfx_overflow()); shot(tn[th]);
+    }
+    DT_CFG_THEME &= 0xF0; dt_build_model();
     attached = PART_NOISE; keyl("MEASURE"); dt_build_model();
-    expect("what the lead readings found stays for the next MEASURE", (U.ck_bad >> 11 & 1) && M.items[11].value_warn == 1 && !M.items[11].stars);
+    expect("what the lead readings found stays for the next MEASURE", (U.ck_bad >> 11 & 1) && M.items[11].value_warn == 5 && !M.items[11].stars);
     jig_l = 0.15e-6; jig_c = 0.4e-12;
     keyl("BACK"); dt_go(V_ADV, A_CHOKE); push(); dt_build_model();
     expect("leaving and opening Choke Check again forgets the leads", U.view == V_CHOKE && !U.ck_done && !U.ck_jig && !U.ck_bad);
