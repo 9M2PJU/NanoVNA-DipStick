@@ -132,10 +132,12 @@ set out to be. They are about the project's direction, not about anyone's
 work.
 
 - **DipStick Lite is finished for now. Bug fixes will occur.** Lite cannot
-  hold everything, and it is not meant to. A feature for the 2.8" H is
-  welcome in a fork of your own, and the README links to community forks.
-  Features for the full DipStick (the H4 and the units that share its
-  screens) are still welcome.
+  hold everything, and it is not meant to. Features for the full DipStick
+  (the H4 and the units that share its screens) are still welcome.
+- **Want a Lite with something extra?** Build it in your own repository, give
+  it its own name, keep the license and the credits, and tell us: the README
+  links to community builds. Its questions and bugs then go to your page.
+  The options Lite already has (the Smith chart build, the SD card) stay.
 - **A change is for something.** Say what it lets a user do, or which fault it
   fixes. A change that frees memory or reworks code with nothing waiting for
   it is kept in mind, not merged: every change has to be tested on real
