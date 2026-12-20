@@ -9,7 +9,7 @@
   KJ5HST's, from issue #147, first tried on his H4.
 - **The H4 file is a `.dfu` or a `.hex`, not a `.bin`.** A `.bin` of both parts
   would carry zeros across the factory calibration and erase it. With
-  dfu-util: `dfu-util -a 0 -D NanoVNA-H4_DT-2.0.dfu`, then switch off and on.
+  dfu-util: `dfu-util -a 0 -D NanoVNA-H4_DipStick-DT-2.0.dfu`, then switch off and on.
 - **DipStick checks that both parts belong together.** If the second part is
   missing, cut short or from another build, the H4 says so on its screen and
   goes to update mode. Nothing is drawn from it.
