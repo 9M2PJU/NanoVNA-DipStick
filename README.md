@@ -29,7 +29,7 @@ On a Windows PC it is three steps, and it makes a backup first, so you can go
 back to what you had:
 
 1. Download the kit for your unit:
-   [the H4 kit](../../releases/download/DT-2.0/DipStick-H4-DT-2.0-Windows-kit.zip) or
+   [the H4 kit](../../releases/download/DT-2.01/DipStick-H4-DT-2.01-Windows-kit.zip) or
    [the 2.8" H kit](../../releases/download/lite-0.16/DipStick-Lite-0.16-Windows-kit.zip).
 2. Unzip the folder.
 3. Double-click `install.bat` and follow the screen.
@@ -76,9 +76,9 @@ everything works counts as much as a bug report.
 
 | If you own | This would help | Report it on |
 |---|---|---|
-| An H4 | Install [DT-2.0](../../releases/tag/DT-2.0) and say how it goes, good or bad | [#147](../../issues/147) |
+| An H4 | Install [DT-2.01](../../releases/tag/DT-2.01) and say how it goes, good or bad. Choke Check on 6m and 2m is the new part | [#147](../../issues/147) |
 | A 2.8" H | Try [Lite 0.18 test 4](../../releases/tag/lite-0.18-test4) | [#218](../../issues/218) |
-| A NanoVNA-F V2 with a Rev.D board | Try [DipStick 2.0 test 1](../../releases/tag/fv2-2.0-test1), the first F V2 build with the PORT 2 screens. It has not been run on a unit yet: read its notes first | [#187](../../issues/187) |
+| A NanoVNA-F V2 with a Rev.D board | Try [DipStick 2.0 test 6](../../releases/tag/fv2-2.0-test6), the F V2 build with the PORT 2 screens. One Rev.D has run its bench builds: read its notes first | [#187](../../issues/187) |
 | A NanoVNA-F V2 with a Rev.C or C3 board | Tell us your screen ID and run a test file | [#214](../../issues/214), [#240](../../issues/240) |
 | A NanoVNA-F V3 | Try [V0.3 test 1](../../releases/tag/fv3-0.3-test1) and go through its checklist | [#296](../../issues/296) |
 | An original NanoVNA-F or a DeepVNA 101 | Run [V0.2](../../releases/tag/f-0.2) and say what works. Colors inverted? Run the [check file](../../releases/tag/f-check-1) | [#52](../../issues/52) |
@@ -99,11 +99,15 @@ an arrow pointing at the right connector.
 From DT-1.0 every screen is DipStick's own; for the full stock NanoVNA-D
 screens, flash stock NanoVNA-D.
 
-**Current version: [DT-2.0](../../releases/tag/DT-2.0)** (tested on real H4s). Test
+**Current version: [DT-2.01](../../releases/tag/DT-2.01)** (DT-2.0, tested on real H4s, with a simpler Choke Check). Test
 builds are on the Releases page as pre-releases; each one's notes say
 how far it has been tested, and [RELEASING.md](RELEASING.md) says how to
 report that one works. What's new in each version is in
 [CHANGELOG-DT.md](CHANGELOG-DT.md).
+
+**New in DT-2.01:** Choke Check has no JIG key any more. On 6m and 2m, MEASURE
+walks you through the two lead readings itself, and each theme has its own
+colors for good, okay and not effective.
 
 **New in DT-2.0:** a Custom range for any frequency the band lists do not
 have, the PORT 2 screens (Loss / Gain, Filter Check and Choke Check),
@@ -211,10 +215,10 @@ update drive. F V2 units are built with several different LCD panels: check the
 screen ID note in its README before you install. Its README has the full install steps, how to go back to the stock
 firmware, and what is known about the hardware.
 
-**In testing, Rev.D only: [DipStick 2.0 test 1](../../releases/tag/fv2-2.0-test1).** It brings
+**In testing, Rev.D only: [DipStick 2.0 test 6](../../releases/tag/fv2-2.0-test6).** It brings
 what DipStick 2.0 has on the H4 to the F V2: the PORT 2 screens (Loss / Gain, Filter
 Check, Choke Check), a Custom range, the Everything calibration and the resonance
-marks. **It has not been run on a real unit yet**, and its PORT 2 measuring is new code,
+marks. **One Rev.D has run its bench builds so far**, and its PORT 2 measuring is new code,
 so read its notes before you try it. The Rev.C has too little space left for the PORT 2
 screens and gets the rest in a test file of its own.
 
@@ -642,8 +646,8 @@ Thank you to everyone who has tested, reported and built DipStick.
   menu's missing Coax Test note (PR #75), and one dfu-util section for every
   system, with Linux steps (PR #81). In DT-2.0: 8 KB of memory freed on the
   H4 (PR #224), the resonance marks on the Smith and R + jX charts, and Choke
-  Check on 6m and 2m with JIG, which takes the test leads out of the result
-  (from PR #76).
+  Check on 6m and 2m with the lead readings that take the test leads out of
+  the result (from PR #76; a JIG key in DT-2.0, part of MEASURE from DT-2.01).
 - **Specter242**: the fix for PC programs freezing the H4 (pull request #35),
   the board name that lets NanoVNA-Saver sweep Lite to 1.5 GHz (PR #36), and the
   time limit on waiting for a touch to lift (from pull request #37).

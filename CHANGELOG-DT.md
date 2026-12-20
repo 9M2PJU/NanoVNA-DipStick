@@ -1,5 +1,32 @@
 # Dude Tested firmware changelog
 
+## DT-2.01 (4" NanoVNA-H4)
+DT-2.0 with a simpler Choke Check. Nothing else is changed, and an update keeps
+your calibrations, the THRU step in them, saved results and settings.
+- **Choke Check has no JIG key.** It was a second kind of zero to understand
+  beside the THRU step. On the 6m and 2m rows MEASURE now reads the leads
+  itself, in two steps the screen walks you through: clip the two leads
+  together and press MEASURE, part them and press MEASURE, then put the choke
+  between them and press MEASURE. On 160m to 10m nothing changes. The
+  measurement is the one tanganyika's JIG made (#76).
+- **A lead reading that cannot be right is refused**, with the reason: leads
+  that did not read as joined, or that still read as joined when they should be
+  apart. Before, a choke left between the leads could be taken as "joined",
+  and a choke could then show as gain (+21 dB was seen on 6m).
+- **A row the leads upset shows "leads?"** in place of a dB number, with no
+  squares, so it cannot pass for a rating.
+- **The lead readings are forgotten when Choke Check is opened again**, since
+  the leads may not be the same ones.
+- **Each theme has its own colors for the rating.** Green, yellow and red on DT
+  and Phosphor (Phosphor showed "good" as white and a warning as green);
+  darker on Day; blue, yellow and vermilion on CB Safe, which no longer sets
+  green against red; reds by brightness on Night, where the rating squares are
+  now red too.
+- Accepted on one unit: the lead steps ran on one H4 beside an F V2 Rev.D on
+  the same choke and leads, and the two agreed within a few dB. The released
+  file differs from the one that ran only in the theme colors, which were
+  checked in the simulator.
+
 ## DT-2.0 (4" NanoVNA-H4)
 - **The firmware is in two parts, to make room.** DT-1.17 had 20 bytes to
   spare below the place where the stock firmware keeps its factory

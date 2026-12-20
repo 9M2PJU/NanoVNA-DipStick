@@ -284,7 +284,8 @@ what gets from PORT 1 to PORT 2:
   where it passes.
 - **Choke Check**: how many dB a common-mode choke blocks on each HF band and
   on 6m and 2m, with green, yellow or red for good, okay or not effective. On
-  6m and 2m the test leads matter: JIG measures them and takes them out.
+  6m and 2m the test leads matter: MEASURE on those rows reads them first, in
+  two steps, and takes them out.
 
 They need a calibration with the THRU step: after OPEN, SHORT and LOAD, join
 PORT 1 to PORT 2 with your cables and press MEASURE. A PORT 2 screen that
