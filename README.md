@@ -7,17 +7,20 @@ a band, and read one big number. It is free.
 
 ### 1. Find your unit
 
-| Your unit | Does DipStick run on it? | What to do |
-|---|---|---|
-| **NanoVNA-H4** (4" screen) | **Yes** | [Install it on an H4](#install) |
-| **NanoVNA-H** (2.8" screen) | **Yes.** It is called DipStick Lite | [Install DipStick Lite](#dipstick-lite-for-the-28-nanovna-h) |
-| **NanoVNA-F V2** | Yes, but still experimental | [Read this first](#other-hardware-nanovna-f-v2-experimental) |
-| **NanoVNA-F V3** | Yes, but still experimental | [Read this first](NANOVNA_F_V2/README.md#nanovna-f-v3-experimental-build) |
-| **NanoVNA-F** (the original) or **DeepVNA 101** | Yes, but still experimental | [Read this first](#other-hardware-the-original-nanovna-f-experimental) |
-| **SAA-2N** (NanoVNA V2_2) | Yes, ukbodypilot's port. Official support here is on the way | [Read this first](#other-hardware-nanovna-v2_2-saa-2n) |
-| **LiteVNA 64** | A first test file, still experimental | [Read this first](../../releases/tag/litevna64-0.1-test1) |
-| **NanoVNA-H4 PLUS** | Not yet | [Follow it here](../../issues/223) |
-| Anything else | No | |
+| Your unit | Does DipStick run on it? | Newest build | What to do |
+|---|---|---|---|
+| **NanoVNA-H4** (4" screen) | **Yes** | [DT-2.01](../../releases/tag/DT-2.01) | [Install it on an H4](#install) |
+| **NanoVNA-H** (2.8" screen) | **Yes.** It is called DipStick Lite | [Lite 0.16](../../releases/tag/lite-0.16). In testing: [0.18 test 4](../../releases/tag/lite-0.18-test4) | [Install DipStick Lite](#dipstick-lite-for-the-28-nanovna-h) |
+| **NanoVNA-F V2** | Yes, but still experimental | [V0.17](../../releases/tag/fv2-0.17). In testing, Rev.D only: [2.0 test 6](../../releases/tag/fv2-2.0-test6) | [Read this first](#other-hardware-nanovna-f-v2-experimental) |
+| **NanoVNA-F V3** | Yes, but still experimental | [V0.3 test 1](../../releases/tag/fv3-0.3-test1). In testing: [2.0 test 2](../../releases/tag/fv3-2.0-test2) | [Read this first](NANOVNA_F_V2/README.md#nanovna-f-v3-experimental-build) |
+| **NanoVNA-F** (the original) or **DeepVNA 101** | Yes, but still experimental | [V0.2](../../releases/tag/f-0.2) | [Read this first](#other-hardware-the-original-nanovna-f-experimental) |
+| **SAA-2N** (NanoVNA V2_2) | Yes, ukbodypilot's port. Official support here is on the way | None here yet | [Read this first](#other-hardware-nanovna-v2_2-saa-2n) |
+| **LiteVNA 64** | A first test file, still experimental | [V0.1 test 1](../../releases/tag/litevna64-0.1-test1) | [Read this first](../../releases/tag/litevna64-0.1-test1) |
+| **NanoVNA-H4 PLUS** | Not yet | None | [Follow it here](../../issues/223) |
+| Anything else | No | | |
+
+DipStick 2.0 (the PORT 2 screens and Custom range) is released on the H4 only.
+On the other units it is in testing or not built yet.
 
 Not sure which one you have? The name is printed on the back of the unit, and
 it shows on the screen when you switch on. The
