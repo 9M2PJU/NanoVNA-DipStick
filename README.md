@@ -282,6 +282,15 @@ done ([progress](https://github.com/HamRadioDude/NanoVNA-DipStick/blob/v2-own-li
 When it is finished, a test file goes out here for ukbodypilot and every SAA-2N
 owner to try, with ukbodypilot credited as the port's author.
 
+### Other community ports
+
+- **SAA-2 and SAA-2N, by juanvelo:**
+  [Juanvelo/SAA2-DipStick](https://github.com/Juanvelo/SAA2-DipStick), his
+  own GPL v3 port for the Zeenko NanoVNA-SAA2 and SAA-2N, with an English
+  and Spanish screen. It is his project, not this one's: it has not been
+  built or tested here, and its questions and bugs go to his page
+  ([issue #194](../../issues/194)).
+
 ## Features
 
 - **Portrait, ports on top**, like a handheld analyzer. Big, smooth text

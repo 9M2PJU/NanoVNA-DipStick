@@ -125,6 +125,27 @@ How it goes:
 
 ## House rules
 
+DipStick was made to be easy, not to do everything. A NanoVNA can do far more
+than DipStick shows, and for all of it the stock NanoVNA-D firmware is the one
+to run: switching back is always possible. These rules keep DipStick what it
+set out to be. They are about the project's direction, not about anyone's
+work.
+
+- **DipStick Lite is finished for now, on purpose.** It gets fixes, not
+  features. Lite cannot hold everything, and it is not meant to. A feature
+  for the 2.8" H is welcome in a fork of your own, and the README links to
+  community forks. Features for the full DipStick (the H4 and the units that
+  share its screens) are still welcome.
+- **A change is for something.** Say what it lets a user do, or which fault it
+  fixes. A change that frees memory or reworks code with nothing waiting for
+  it is kept in mind, not merged: every change has to be tested on real
+  units, and that time is scarce.
+- **No new build options.** Each option is another version of the firmware
+  that somebody has to build, test and support, and nobody owns a unit for
+  every combination. A change that is worth having is on for everyone.
+- **A feature has to explain itself on the screen.** If a key needs a
+  paragraph in the manual before it can be used, it is not ready. (The JIG key
+  of DT-2.0 worked, and was folded into MEASURE in DT-2.01 for this reason.)
 - **Space is tight.** On the H4 the firmware has room to grow before the
   calibration area, but fixed RAM must stay under **32 KB**: that is all an H4
   whose chip reports 128 KB is guaranteed, and the build stops if it goes over.
