@@ -38,7 +38,7 @@ tested, so treat it as experimental.
 
 The catch is update mode. On his Gecko, holding the jog in while switching on
 did nothing, and there is no menu for it. Under the battery connector are two
-small pads marked BOOT0. With those joined while the unit is switched on, the
+small pads, the BOOT0 jumper. With those joined while the unit is switched on, the
 screen stays white and the computer sees "STM32 BOOTLOADER". From there the
 install is the same as for the 2.8" H ([INSTALL-Lite.md](INSTALL-Lite.md)).
 
