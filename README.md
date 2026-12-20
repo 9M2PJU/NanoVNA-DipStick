@@ -78,6 +78,7 @@ everything works counts as much as a bug report.
 |---|---|---|
 | An H4 | Install [DT-2.0](../../releases/tag/DT-2.0) and say how it goes, good or bad | [#147](../../issues/147) |
 | A 2.8" H | Try [Lite 0.18 test 4](../../releases/tag/lite-0.18-test4) | [#218](../../issues/218) |
+| A NanoVNA-F V2 with a Rev.D board | Try [DipStick 2.0 test 1](../../releases/tag/fv2-2.0-test1), the first F V2 build with the PORT 2 screens. It has not been run on a unit yet: read its notes first | [#187](../../issues/187) |
 | A NanoVNA-F V2 with a Rev.C or C3 board | Tell us your screen ID and run a test file | [#214](../../issues/214), [#240](../../issues/240) |
 | A NanoVNA-F V3 | Try [V0.3 test 1](../../releases/tag/fv3-0.3-test1) and go through its checklist | [#296](../../issues/296) |
 | An original NanoVNA-F or a DeepVNA 101 | Run [V0.2](../../releases/tag/f-0.2) and say what works. Colors inverted? Run the [check file](../../releases/tag/f-check-1) | [#52](../../issues/52) |
@@ -209,6 +210,13 @@ which you have on its Hardware line). Rename the file to `update.bin` and copy i
 update drive. F V2 units are built with several different LCD panels: check the
 screen ID note in its README before you install. Its README has the full install steps, how to go back to the stock
 firmware, and what is known about the hardware.
+
+**In testing, Rev.D only: [DipStick 2.0 test 1](../../releases/tag/fv2-2.0-test1).** It brings
+what DipStick 2.0 has on the H4 to the F V2: the PORT 2 screens (Loss / Gain, Filter
+Check, Choke Check), a Custom range, the Everything calibration and the resonance
+marks. **It has not been run on a real unit yet**, and its PORT 2 measuring is new code,
+so read its notes before you try it. The Rev.C has too little space left for the PORT 2
+screens and gets the rest in a test file of its own.
 
 **User manual:** [DipStick for NanoVNA-F V2 User Manual (PDF)](doc/DipStick-FV2-User-Manual.pdf).
 
