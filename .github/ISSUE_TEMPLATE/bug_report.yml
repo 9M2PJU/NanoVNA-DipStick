@@ -89,6 +89,18 @@ body:
       description: What you did, step by step, what you expected, and what you saw. Photos of the screen help a lot.
     validations:
       required: true
+  - type: dropdown
+    id: stock
+    attributes:
+      label: Does the same thing happen on the stock firmware, on this same unit?
+      description: This is the quickest way to tell a hardware fault from a DipStick fault. If you can go back to the stock firmware for a few minutes and try the same steps, please do.
+      options:
+        - "Yes"
+        - "No"
+        - I have not tried
+        - Not applicable (an install problem)
+    validations:
+      required: true
   - type: textarea
     id: log
     attributes:
