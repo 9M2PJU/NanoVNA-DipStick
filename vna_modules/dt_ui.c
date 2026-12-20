@@ -1215,7 +1215,7 @@ static void dt_build_model(void) {
       M.items[i].value_warn = db > -20 ? 3 : db > -30 ? 2 : 4;    // 4 good: green, 2 okay: yellow, 3 not effective: red (build_list)
 #ifdef DT_CHOKE_JIG
       // A row the leads upset is not rated, and does not show a number that could pass for a rating
-      if (U.ck_bad >> i & 1) { M.items[i].value = "leads?"; M.items[i].stars = 0; M.items[i].value_good = 0; M.items[i].value_warn = 1; }
+      if (U.ck_bad >> i & 1) { M.items[i].value = "leads?"; M.items[i].stars = 0; M.items[i].value_good = 0; M.items[i].value_warn = 5; }
 #endif
     }
     M.n_items = U.multi_n;
