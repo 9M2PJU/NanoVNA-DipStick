@@ -168,7 +168,9 @@ driver at all.
 ## The Windows kit sits at "Don't unplug the H" and never finishes
 
 An install usually takes well under a minute. If the kit is still on "Don't
-unplug the H" after a few minutes, the write has stopped partway. The unit is
+unplug the H" after a few minutes, the write has stopped partway. (The H4 kit
+from DT-2.0 on does not wait for ever: it ends the step after a few minutes
+and says what to do, which is the same as below.) The unit is
 not damaged: its update mode is built into the chip, so an install that did not
 finish can always be done again.
 
@@ -262,8 +264,9 @@ what gets from PORT 1 to PORT 2:
   preamp loses or adds, as a curve with a marker.
 - **Filter Check**: what kind of filter it is, what your band loses in it and
   where it passes.
-- **Choke Check**: how many dB a common-mode choke blocks on each HF band, with
-  green, yellow or red for good, okay or not effective.
+- **Choke Check**: how many dB a common-mode choke blocks on each HF band and
+  on 6m and 2m, with green, yellow or red for good, okay or not effective. On
+  6m and 2m the test leads matter: JIG measures them and takes them out.
 
 They need a calibration with the THRU step: after OPEN, SHORT and LOAD, join
 PORT 1 to PORT 2 with your cables and press MEASURE. A PORT 2 screen that

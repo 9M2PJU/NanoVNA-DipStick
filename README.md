@@ -105,9 +105,10 @@ report that one works. What's new in each version is in
 [CHANGELOG-DT.md](CHANGELOG-DT.md).
 
 **New in DT-2.0:** a Custom range for any frequency the band lists do not
-have, the PORT 2 screens (Loss / Gain, Filter Check and Choke Check), and
+have, the PORT 2 screens (Loss / Gain, Filter Check and Choke Check),
 Everything, one rough calibration from 1.5 to 1000 MHz for the gaps between
-the ranges. The firmware is now in two parts, which made the room for them,
+the ranges, and a mark on the Smith and R + jX charts where the antenna is
+resonant. The firmware is now in two parts, which made the room for them,
 so **the H4 file is a `.dfu` or a `.hex`, never a `.bin`**. An update from
 DT-1.x keeps your calibrations, saved results and settings.
 
@@ -622,8 +623,10 @@ Thank you to everyone who has tested, reported and built DipStick.
   on its main menu (PR #55), both run on a Rev.C unit.
 - **tanganyika**: the UK 60m allocation for ITU Region 1 (PR #78), the main
   menu's missing Coax Test note (PR #75), and one dfu-util section for every
-  system, with Linux steps (PR #81). Under review: 8 KB of memory freed on the
-  H4 (PR #224), a 4m band (PR #77) and a Resonance screen (PR #76).
+  system, with Linux steps (PR #81). In DT-2.0: 8 KB of memory freed on the
+  H4 (PR #224), the resonance marks on the Smith and R + jX charts, and Choke
+  Check on 6m and 2m with JIG, which takes the test leads out of the result
+  (from PR #76).
 - **Specter242**: the fix for PC programs freezing the H4 (pull request #35),
   the board name that lets NanoVNA-Saver sweep Lite to 1.5 GHz (PR #36), and the
   time limit on waiting for a touch to lift (from pull request #37).
@@ -649,6 +652,10 @@ Thank you to everyone who has tested, reported and built DipStick.
   first tried on his own H4, the fixes for "No load" flickering, for band
   calibrations taking turns in one slot, for BACK before a band is chosen and
   for "Measuring..." after a PC program, and the THRU step's note (PR #306).
+  Found, fixed and bench-tested in the last day before the release: Choke
+  Check rows in orange for no reason (PR #330), Filter Check showing another
+  band's result (PR #331), "No load" on every band straight after an update
+  (PR #329) and Firmware update hanging about one time in ten (PR #332).
 - **romeo-echo-mike**: the automatic build for the NanoVNA-F V2, V3 and
   NanoVNA-F (PR #169), and a series of NanoVNA-F V2 measurement and calibration
   fixes under review (PRs #161 to #205). The Tune Mode fix in DT-2.0, for a

@@ -161,6 +161,41 @@
 - The THRU step's note names the key that is on the screen (#306 by KJ5HST).
 - Windows kit: libusb's license file is in the kit, and the README links the
   source of dfu-util and libusb in the versions included.
+- **New: the Smith and R + jX charts mark resonance** (tanganyika, #76). A
+  ring where the reactance crosses zero, on the Smith chart's real axis and on
+  the R + jX chart's zero line, and under the chart the one nearest the
+  marker, for example "RESONANT 14.050 MHz  R 60 ohm  SWR 1.20". Up to four
+  are marked. Checked on a unit against the raw data by KJ5HST.
+- **New: Choke Check on 6m and 2m, with JIG** (tanganyika, #76). Two rows
+  after 10m, measured on the VHF/UHF calibration with its own THRU step. JIG
+  measures your test leads, joined and then apart, and takes them out of the
+  result, which matters on 2m. A row the leads upset is shown in orange. Not
+  yet confirmed with a known 2m choke on a unit: treat the 6m and 2m figures
+  as a guide until it is.
+- **Fixed: Choke Check rows in orange that had nothing wrong** (#330, KJ5HST).
+  With nothing joining the ports, rows turned orange at random, and an orange
+  row stayed orange for the next choke. A warning now belongs to the reading
+  that caused it, and a reading under -60 dB is not judged.
+- **Fixed: Filter Check showed the last band's result under the new band's
+  name** (#331, KJ5HST). Opened on another band, it asks for the filter again.
+- **Fixed: "No load" on every band straight after an update** (#329, KJ5HST).
+  When update mode was entered from the unit itself (Settings, Firmware
+  update, or `reset dfu`), the first start afterwards could measure with the
+  two receive paths swapped and read "No load" everywhere until the unit was
+  switched off and on. This was in DT-1.17 too.
+- **Fixed: Firmware update sometimes hung** on its text, and the computer
+  never saw the unit (#332, KJ5HST, about one time in ten on his H4). Update
+  mode now starts from a reset, as on the 2.8" H. Holding the jog in at
+  power-on works as before.
+- **Fixed: "press again" followed a tap to another row** (#228, reported by
+  TrashHauler). Rolling the wheel to another row already cleared it; a tap
+  did not.
+- **Windows kit: it shows that it is working and cannot wait for ever.** Each
+  step shows a row of dots and has a time limit. A transfer that stops partway
+  (#286, #293) is ended, and the window says so, says the H4 is not harmed and
+  how to try again. A dfu-util left over from an earlier try is stopped first
+  (#305). The kit no longer uses PowerShell: it checks the install by reading
+  each part back and comparing it with the `check-*.dat` files in the kit.
 
 ## DT-1.17 (4" NanoVNA-H4)
 Fixes only, no new features. Most of them came from KJ5HST's review of the H4
