@@ -188,6 +188,15 @@ velocity factor. Handy for odd or home-made transmission lines.
   and small tweaks. New features go to the H4 version first and come to Lite
   only if they fit. The H4 still has room to grow.
 
+### Community forks of Lite
+
+- **Italian edition, by iv3ote:**
+  [iv3ote/NanoVNA-DipStick-IT](https://github.com/iv3ote/NanoVNA-DipStick-IT),
+  DipStick Lite in Italian for the 2.8" NanoVNA-H, with an RLC measurement
+  mode and memory savings of his own. It is his project, not this one's:
+  it has not been built or tested here, and its questions and bugs go to his
+  page ([issue #333](../../issues/333)).
+
 ## Other hardware: NanoVNA-F V2 (experimental)
 
 Have a SYSJOINT **NanoVNA-F V2** (4.3" screen, up to 3 GHz)? A port is under way

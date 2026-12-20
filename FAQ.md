@@ -28,6 +28,24 @@ Not yet, unless it is in the table above. The LiteVNA 64 has a first test file
 unit to test it. Look in [Issues](../../issues) for your model: if it is there,
 add a thumbs-up or offer to test; if not, open a feature request.
 
+## Does DipStick Lite run on the NanoVNA Gecko?
+
+On one unit so far, yes. The Gecko is a small clone with the same processor as
+the 2.8" NanoVNA-H (STM32F072C8). trebor-56 installed
+[DipStick Lite 0.16](../../releases/tag/lite-0.16) on his, and it starts and
+calibrates on HF ([issue #316](../../issues/316)). It has not been fully
+tested, so treat it as experimental.
+
+The catch is update mode. On his Gecko, holding the jog in while switching on
+did nothing, and there is no menu for it. Under the battery connector are two
+small pads marked BOOT0. With those joined while the unit is switched on, the
+screen stays white and the computer sees "STM32 BOOTLOADER". From there the
+install is the same as for the 2.8" H ([INSTALL-Lite.md](INSTALL-Lite.md)).
+
+Opening the case and joining pads on the board is at your own risk. Take care
+around the battery. If you try it on a Gecko, please add what you find to
+issue #316.
+
 ## Is there a version for the tinySA?
 
 Yes: [SpecStik](https://github.com/HamRadioDude/SpecStik), for the tinySA and
