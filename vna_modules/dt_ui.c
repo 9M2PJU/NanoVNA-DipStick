@@ -1212,9 +1212,10 @@ static void dt_build_model(void) {
       if (db < 0) db = -(float)(int)(0.5f - db);                  // rated by the dB as shown, so "-30 dB" counts as 30
       M.items[i].stars = db <= -33 ? 5 : db <= -30 ? 4 : db <= -25 ? 3 : db <= -20 ? 2 : db <= -10 ? 1 : 0;
       M.items[i].value_good = db <= -30;                          // good: green
-      M.items[i].value_warn = db > -20 ? 3 : db > -30 ? 2 : 0;    // 2 okay: yellow, 3 not effective: red (build_list)
+      M.items[i].value_warn = db > -20 ? 3 : db > -30 ? 2 : 4;    // 4 good: green, 2 okay: yellow, 3 not effective: red (build_list)
 #ifdef DT_CHOKE_JIG
-      if (U.ck_bad >> i & 1) { M.items[i].stars = 0; M.items[i].value_good = 0; M.items[i].value_warn = 1; }
+      // A row the leads upset is not rated, and does not show a number that could pass for a rating
+      if (U.ck_bad >> i & 1) { M.items[i].value = "leads?"; M.items[i].stars = 0; M.items[i].value_good = 0; M.items[i].value_warn = 1; }
 #endif
     }
     M.n_items = U.multi_n;

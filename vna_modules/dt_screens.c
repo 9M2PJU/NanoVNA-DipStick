@@ -389,10 +389,11 @@ static void build_list(const dt_model_t *m, int row_h) {
       dt_color_t vc = it->value_good ? T->good : it->value_warn ? T->warn : (sel ? T->accent_text : T->muted);
 #ifdef DT_S21
       // Choke Check rates a band three ways and shows them as green, yellow and red: good, okay,
-      // not effective (value_warn 2 and 3). The Night theme keeps to its own reds.
+      // not effective (value_warn 4, 2 and 3). The Night theme keeps to its own reds.
       if (it->value_warn >= 2) {
         bool day = T == &dt_themes[2];
-        if (T == &dt_themes[1]) vc = it->value_warn == 2 ? T->text : T->warn;
+        if (T == &dt_themes[1]) vc = it->value_warn == 4 ? T->good : it->value_warn == 2 ? T->text : T->warn;
+        else if (it->value_warn == 4) vc = day ? DT_RGB(11, 122, 59) : DT_RGB(46, 224, 127);   // (Phosphor's own "good" reads as white)
         else if (it->value_warn == 2) vc = day ? DT_RGB(170, 110, 0) : DT_RGB(255, 208, 0);
         else vc = day ? DT_RGB(196, 30, 30) : DT_RGB(255, 82, 70);
       }

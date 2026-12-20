@@ -2971,7 +2971,7 @@ int main(int argc, char **argv) {
     snprintf(b, sizeof b, "a choke that peaks on 20m: 160m %s, 20m %s, 10m %s", M.items[0].value, M.items[5].value, M.items[9].value);
     expect(b, !strcmp(M.items[0].value, "\x81" "17 dB") && !strcmp(M.items[5].value, "\x81" "36 dB") && !strcmp(M.items[9].value, "\x81" "29 dB"));
     expect("squares and colors: 20m five and green (good), 10m three and yellow (okay), 160m one and red (not effective)",
-           M.items[5].stars == 5 && M.items[5].value_good && !M.items[5].value_warn && M.items[9].stars == 3 && !M.items[9].value_good &&
+           M.items[5].stars == 5 && M.items[5].value_good && M.items[5].value_warn == 4 && M.items[9].stars == 3 && !M.items[9].value_good &&
            M.items[9].value_warn == 2 && M.items[0].stars == 1 && !M.items[0].value_good && M.items[0].value_warn == 3);
     expect("one sweep did it, and the band is back as Antenna Check has it", dt_band == 5 && frequency0 == 13825000 && frequency1 == 14525000);
     for (int i = 0; i < 5; i++) jog(1);
@@ -3007,7 +3007,7 @@ int main(int argc, char **argv) {
     for (int i = 0; i < 10; i++) jog(-1);
     attached = PART_CHOKE; keyl("MEASURE"); dt_build_model();    // from an HF row: every row, the leads left in
     snprintf(b, sizeof b, "the same choke: 20m %s, 6m %s, 2m %s (-23 and -14 dB)", M.items[5].value, M.items[10].value, M.items[11].value);
-    expect(b, !strcmp(M.items[5].value, "\x81" "36 dB") && !strcmp(M.items[10].value, "\x81" "23 dB") && !strcmp(M.items[11].value, "\x81" "14 dB"));
+    expect(b, !strcmp(M.items[5].value, "\x81" "36 dB") && !strcmp(M.items[10].value, "\x81" "23 dB") && !strcmp(M.items[11].value, "leads?") && U.multi_swr[11] < -13.5f && U.multi_swr[11] > -14.5f);
     for (int i = 0; i < 11; i++) jog(1);
     dt_build_model();
     // The THRU cable's 0.8 ns, which the choke does not have, is 42 degrees of phase on 2m: the dB
