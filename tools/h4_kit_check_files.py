@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Cuts the parts of an H4 .dfu file out as check-ADDRESS.dat files for the Windows kit.
+"""Cuts the parts of an H4 .dfu file out as check-ADDRESS.dat files for the install kits.
 
-install.bat reads each part back from the unit and compares it with these files
-(Windows' own "fc /b"), so the kit needs nothing but dfu-util to check an install.
+install.bat and the Linux kit's install.sh read each part back from the unit and
+compare it with these files (fc /b on Windows, cmp on Linux), so a kit needs
+nothing but dfu-util to check an install.
 
     python3 tools/h4_kit_check_files.py NanoVNA-H4_DipStick-DT-2.0.dfu kit-folder
 """

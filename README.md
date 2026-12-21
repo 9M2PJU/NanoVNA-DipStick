@@ -37,8 +37,15 @@ back to what you had:
 2. Unzip the folder.
 3. Double-click `install.bat` and follow the screen.
 
-On a Mac or on Linux, follow [Install](#install). You do not need a GitHub
-account for any of this.
+On a Mac, or on Linux without the kit, follow [Install](#install). You do not
+need a GitHub account for any of this.
+
+**On Linux** the same installer scripts are in this source tree:
+`tools/linux-kit/` for the 2.8" H (DipStick Lite) and `tools/linux-kit-h4/`
+for the H4. Copy the script folder next to the release firmware file (and the
+`check-*.dat` files for the H4) and run `bash install.sh`. It checks the unit,
+backs it up, installs, and `restore.sh` puts the backup back. It needs
+`dfu-util` from your package manager and works without the Windows kit.
 
 **Or install from your browser** at
 [nanovna-dipstick.com](https://nanovna-dipstick.com). On an H4 or a 2.8" H it
@@ -408,6 +415,11 @@ third-party firmware, you install it **at your own risk**.
    - Or, with it plugged in and running, open its serial port in a terminal
      program (for example `screen /dev/cu.usbmodem*` on a Mac) and type
      `reset dfu`, then Enter. This works from stock NanoVNA-D and from DipStick.
+
+**Linux kit:** the scripts in `tools/linux-kit-h4/` do the backup, install,
+read-back check and restart in one go. Copy them into a folder with the
+`NanoVNA-H4_*.dfu` and `check-*.dat` files from the release, then run
+`bash install.sh`. The manual steps below do the same thing.
 
 **Choose a flashing tool**
 

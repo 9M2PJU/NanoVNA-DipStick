@@ -66,6 +66,7 @@ body:
       label: How did you install it?
       options:
         - The Windows kit (install.bat)
+        - The Linux kit (install.sh)
         - The browser installer at nanovna-dipstick.com
         - dfu-util, typed by hand
         - Another web installer
