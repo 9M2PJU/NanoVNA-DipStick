@@ -27,6 +27,10 @@ Then reload the rules:
   sudo udevadm control --reload-rules
   sudo udevadm trigger
 
+When run with sudo, the backup file (h-backup-*.bin) is owned by root. The
+udev rule above lets you run the scripts as your normal user instead. To take
+back a root-owned backup: sudo chown "$USER" h-backup-*.bin
+
 
 If the H is not found
 ---------------------

@@ -58,8 +58,9 @@ confirm() {   # prompt, default y or n
   done
 }
 
-# Run dfu-util with a log file, a row of dots, and a time limit so a transfer
-# that stops partway cannot hang for ever. Sets RUN to done or stopped.
+# Run dfu-util with a log file, a row of dots, and an optional time limit
+# (0 means no limit) so a transfer that stops partway cannot hang for ever.
+# Sets RUN to done or stopped.
 run_du() {   # log limit mark grace quiet args...
   local log=$1 limit=$2 mark=$3 grace=$4 quiet=$5
   shift 5
@@ -84,7 +85,7 @@ run_du() {   # log limit mark grace quiet args...
         break
       fi
     fi
-    if [ "$t" -ge "$limit" ]; then
+    if [ "$limit" -gt 0 ] && [ "$t" -ge "$limit" ]; then
       RUN=stopped
       break
     fi
@@ -211,7 +212,7 @@ TS=$(date +%Y%m%d-%H%M%S 2>/dev/null || echo "$$")
 BACKUP="h-backup-${TS}.bin"
 if [ -e "$BACKUP" ]; then BACKUP="h-backup-${TS}-$$.bin"; fi
 echo "  Step 1 of 2: backing up what is on the H now to $BACKUP"
-run_du "$TMP/backup.log" 150 "" 10 0 -d 0483:df11 -a 0 -s 0x08000000:131072 -U "$BACKUP"
+run_du "$TMP/backup.log" 0 "" 10 0 -d 0483:df11 -a 0 -s 0x08000000:131072 -U "$BACKUP"
 BSIZE=$(file_size "$BACKUP")
 if [ "$BSIZE" != 131072 ]; then
   echo
@@ -227,7 +228,7 @@ echo
 # ---- Install --------------------------------------------------------------
 echo "  Step 2 of 2: installing $FW"
 echo "  Don't unplug the H until this says it is done."
-run_du "$TMP/flash.log" 180 "" 10 0 -d 0483:df11 -a 0 -s 0x08000000:leave -D "$FW"
+run_du "$TMP/flash.log" 0 "" 10 0 -d 0483:df11 -a 0 -s 0x08000000:leave -D "$FW"
 if ! grep -qF -- 'File downloaded successfully' "$TMP/flash.log"; then
   echo
   echo "  The install did not finish. The H can always be flashed again:"

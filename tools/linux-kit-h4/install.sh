@@ -237,7 +237,7 @@ echo "  Step 2 of 3: installing $FW"
 echo "  Don't unplug the H4 until this says it is done. It takes up to a minute;"
 echo "  the dots show it is still working."
 run_du "$TMP/log.txt" 240 "" 10 0 -d 0483:df11 -a 0 -D "$FW"
-if ! grep -qF -e 'done parsing DfuSe file' -e 'File downloaded successfully' "$TMP/log.txt"; then
+if ! grep -qF -- 'done parsing DfuSe file' "$TMP/log.txt"; then
   echo
   echo "  The install did not finish."
   if [ "$RUN" = stopped ]; then

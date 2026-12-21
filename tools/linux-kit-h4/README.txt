@@ -31,6 +31,10 @@ Then reload the rules:
   sudo udevadm control --reload-rules
   sudo udevadm trigger
 
+When run with sudo, the backup file (h4-backup-*.bin) is owned by root. The
+udev rule above lets you run the scripts as your normal user instead. To take
+back a root-owned backup: sudo chown "$USER" h4-backup-*.bin
+
 From DipStick 2.0 the file for the H4 is a .dfu, not a .bin. The firmware is
 in two parts, and between them is the place where the stock firmware keeps
 its factory calibration. A .dfu lets the installer write the two parts and

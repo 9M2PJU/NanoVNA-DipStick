@@ -54,7 +54,7 @@ run_du() {   # log limit mark grace quiet args...
         break
       fi
     fi
-    if [ "$t" -ge "$limit" ]; then
+    if [ "$limit" -gt 0 ] && [ "$t" -ge "$limit" ]; then
       RUN=stopped
       break
     fi
@@ -107,7 +107,7 @@ echo
 pause
 echo
 echo "  Putting $BACKUP back. Don't unplug the H until this says it is done."
-run_du "$TMP/restore.log" 240 "" 10 0 -d 0483:df11 -a 0 -s 0x08000000:leave -D "$BACKUP"
+run_du "$TMP/restore.log" 0 "" 10 0 -d 0483:df11 -a 0 -s 0x08000000:leave -D "$BACKUP"
 if ! grep -qF -- 'File downloaded successfully' "$TMP/restore.log"; then
   echo
   echo "  It did not finish. What dfu-util said:"
