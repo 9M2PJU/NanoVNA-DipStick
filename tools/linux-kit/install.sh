@@ -99,6 +99,20 @@ run_du() {   # log limit mark grace quiet args...
   if [ "$quiet" != 1 ]; then printf '\n'; fi
 }
 
+udev_rule_note() {
+  local rule=/etc/udev/rules.d/60-nanovna-dfu.rules
+  echo
+  if [ -e "$rule" ]; then
+    echo "  Note: $rule is present. This kit did not create it."
+    echo "  If you added it for this install and don't need it, remove it:"
+    echo "    sudo rm $rule"
+    echo "    sudo udevadm control --reload-rules"
+    echo "    sudo udevadm trigger"
+  else
+    echo "  This kit did not change any system files."
+  fi
+}
+
 help_and_exit() {
   echo
   echo "  Need help? Open an issue at"
@@ -179,7 +193,8 @@ while :; do
     echo "  The H was found, but this user is not allowed to open it."
     echo "  Run the installer with sudo, for example:"
     echo "    sudo bash install.sh"
-    echo "  Or add a udev rule (see README.txt)."
+    echo "  Or add a udev rule yourself (see README.txt; this kit does not"
+    echo "  create it)."
     exit 1
   fi
   # ---- Is it really a 2.8" H? ---------------------------------------------
@@ -255,3 +270,4 @@ echo
 echo "  Your backup is $BACKUP in this folder."
 echo "  To go back to what was on the H before, run restore.sh."
 echo
+udev_rule_note

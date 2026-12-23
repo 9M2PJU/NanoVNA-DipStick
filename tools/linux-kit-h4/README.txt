@@ -31,6 +31,14 @@ Then reload the rules:
   sudo udevadm control --reload-rules
   sudo udevadm trigger
 
+This kit does not create that file, and neither script changes system files.
+If you added the rule for this install and do not want to keep it, remove it
+when you are done:
+  sudo rm /etc/udev/rules.d/60-nanovna-dfu.rules
+  sudo udevadm control --reload-rules
+  sudo udevadm trigger
+Each script also says at the end whether that file is present.
+
 When run with sudo, the backup file (h4-backup-*.bin) is owned by root. The
 udev rule above lets you run the scripts as your normal user instead. To take
 back a root-owned backup: sudo chown "$USER" h4-backup-*.bin

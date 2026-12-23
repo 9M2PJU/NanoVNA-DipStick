@@ -68,6 +68,20 @@ run_du() {   # log limit mark grace quiet args...
   if [ "$quiet" != 1 ]; then printf '\n'; fi
 }
 
+udev_rule_note() {
+  local rule=/etc/udev/rules.d/60-nanovna-dfu.rules
+  echo
+  if [ -e "$rule" ]; then
+    echo "  Note: $rule is present. This kit did not create it."
+    echo "  If you added it for this install and don't need it, remove it:"
+    echo "    sudo rm $rule"
+    echo "    sudo udevadm control --reload-rules"
+    echo "    sudo udevadm trigger"
+  else
+    echo "  This kit did not change any system files."
+  fi
+}
+
 shopt -s nullglob
 backups=(h4-backup-*.bin)
 if [ "${#backups[@]}" -eq 0 ]; then
@@ -134,3 +148,4 @@ else
   echo "  switch it off and on."
 fi
 echo
+udev_rule_note
